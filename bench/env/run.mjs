@@ -8,12 +8,12 @@ import { computeSimHash } from "../runner.js";
 import { createEnv } from "./env.mjs";
 import { POLICIES } from "./policies.mjs";
 
-export function runPolicy({ policy, tracks, budget, seed }) {
+export async function runPolicy({ policy, tracks, budget, seed }) {
   const run = POLICIES[policy];
   if (!run) throw Error(`Unknown policy ${policy}`);
   const env = createEnv({ tracks, budget, model: `${policy}-env` });
   const started = Date.now();
-  run(env, seed);
+  await run(env, seed);
   return {
     policy, tracks, budget, seed, simHash: computeSimHash(),
     designs: env.designs, flights: env.flights, invalid: env.invalid, seconds: (Date.now() - started) / 1000,
@@ -22,7 +22,7 @@ export function runPolicy({ policy, tracks, budget, seed }) {
   };
 }
 
-export function main(args) {
+export async function main(args) {
   const string = { type: "string" };
   const { values: v } = parseArgs({ args, options: {
     policy: string, tracks: string, budget: string, seed: string, repeats: string, out: string,
@@ -37,7 +37,7 @@ export function main(args) {
   const files = [];
   for (let i = 0; i < repeats; i++) {
     for (const policy of policies) {
-      const result = runPolicy({ policy, tracks, budget, seed: seed + i });
+      const result = await runPolicy({ policy, tracks, budget, seed: seed + i });
       const file = path.join(folder, `${policy}-${tracks.join("+")}-b${budget}-s${seed + i}.json`);
       fs.writeFileSync(file, JSON.stringify(result, null, 2));
       files.push(file);
@@ -47,4 +47,4 @@ export function main(args) {
   return files;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

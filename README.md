@@ -39,13 +39,13 @@ Two extra tasks use a simulation of the [machine launcher](hardware/SHOPPING_LIS
 
 ## Search environment
 
-Random search, local search, a genetic algorithm and a basic RL agent share one environment (`bench/env/`). A design goes in, and the judge's score and flight diagnostics come out. Every policy gets the same budget of flown designs, logs the same history and is scored on the held-out final grid. Designs that fail validation cost nothing.
+Random search, local search, a basic RL agent and the [genetic search](bench/HARNESSES.md) share one environment (`bench/env/`). A design goes in, and the judge's score and flight diagnostics come out. Every policy gets the same budget of flown designs, logs the same history and is scored on the held-out final grid. Designs that fail validation cost nothing.
 
 ```sh
 node bench/env/run.mjs --policy all --tracks cruiser --budget 300 --repeats 5 --out runs/env
 ```
 
-`createEnv` takes a whole design at once. `createFoldingEnv` offers the same environment one folding step at a time, with a reward after the last step, for RL agents. A new policy is a function of `(env, seed)` in `bench/env/policies.mjs`.
+`createEnv` takes a whole design at once. `createFoldingEnv` offers the same environment one folding step at a time, with a reward after the last step, for RL agents. A new policy is a function of `(env, seed)` in `bench/env/policies.mjs`. `random`, `local` and `rl` search the 17 parameters of `bench/search.mjs`. `genetic` searches fold sequences, so compare it with `random-folds`, which samples the same space.
 
 ## Model experiments
 

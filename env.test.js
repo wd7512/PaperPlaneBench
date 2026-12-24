@@ -5,11 +5,13 @@ import { createFoldingEnv, STAGES } from "./bench/env/folding.mjs";
 import { POLICIES } from "./bench/env/policies.mjs";
 import { runSearch, toDesign, exampleParams } from "./bench/search.mjs";
 import { judgeSubmission } from "./bench/judge.js";
+import { evolve } from "./bench/genetic.mjs";
+import winner from "./bench/submissions/genetic-ceiling-cap.json" with { type: "json" };
 
 const tracks = ["cruiser"];
-const scores = (policy, budget, options) => {
+const scores = async (policy, budget, options) => {
   const env = createEnv({ tracks, budget });
-  POLICIES[policy](env, 3, options);
+  await POLICIES[policy](env, 3, options);
   return env;
 };
 
@@ -30,19 +32,19 @@ test("invalid designs cost nothing", () => {
   assert.deepEqual([env.designs, env.flights, env.invalid, env.done], [0, 0, 1, false]);
 });
 
-test("random and local policies fly the same designs as the existing search baselines", () => {
+test("random and local policies fly the same designs as the existing search baselines", async () => {
   for (const policy of ["random", "local"]) {
-    const env = scores(policy, 6);
+    const env = await scores(policy, 6);
     const old = runSearch({ strategy: policy, tracks, turns: 6, seed: 3 });
     assert.deepEqual(env.history.map((h) => h.score), old.history.map((h) => h.compositeScore), policy);
   }
 });
 
-test("every policy spends the same flight budget and repeats from its seed", () => {
+test("every policy spends the same flight budget and repeats from its seed", async () => {
   // Small population and batch so that breeding and policy updates happen within the budget.
-  const options = { genetic: { population: 4 }, rl: { batch: 3 } };
+  const options = { genetic: { population: 4 }, "random-folds": { population: 4 }, rl: { batch: 3 } };
   for (const policy of Object.keys(POLICIES)) {
-    const a = scores(policy, 8, options[policy]), b = scores(policy, 8, options[policy]);
+    const a = await scores(policy, 8, options[policy]), b = await scores(policy, 8, options[policy]);
     assert.deepEqual([a.designs, a.flights], [8, 16], policy);
     assert.deepEqual(a.history.map((h) => h.score), b.history.map((h) => h.score), policy);
   }
@@ -63,4 +65,15 @@ test("folding one step at a time builds a design and rewards it only at the end"
   assert.equal(last.reward, last.info.result.score / 100);
   assert.equal(env.designs, 1);
   assert.throws(() => folding.step({ toggles: [], values: [] }), /reset/);
+});
+
+test("the genetic policy is the genetic search itself", async () => {
+  const env = await scores("genetic", 6, { population: 4 });
+  const own = await evolve({ tracks, population: 4, generations: 2, seed: 3 });
+  assert.deepEqual(env.history.map((h) => h.score), own.history.flatMap((g) => g.scores));
+});
+
+test("the environment reproduces the saved genetic winner", () => {
+  const env = createEnv({ tracks: ["ceiling_cap"], budget: 1 });
+  assert.equal(env.final(winner).compositeScore, 97.8);
 });

@@ -1,7 +1,8 @@
-// Search policies over the shared environment. Each is a function (env, seed) that spends the
-// whole budget. Only the way it picks the next design differs.
+// Search policies over the shared environment. Each is a function (env, seed), possibly async, that
+// spends the whole budget. Only the way it picks the next design differs.
 import { MAX_TRIES, RANGES, TOGGLE_ODDS, exampleParams, mutateParams, sampleParams, toDesign } from "../search.mjs";
 import { rng } from "../../sim/sheet.js";
+import { evolve } from "../genetic.mjs";
 import { createFoldingEnv, OBS_SIZE, STAGES } from "./folding.mjs";
 
 // Draw until the design passes the free validity check.
@@ -30,29 +31,24 @@ export function local(env, seed) {
   }
 }
 
-export const GENETIC = { population: 20, elites: 2, tournament: 3 };
+// The genetic search of bench/genetic.mjs, with the environment as its evaluator. Its genomes are
+// fold sequences, a wider space than the other policies use, so compare it with `random-folds`.
+export const GENETIC = { population: 48 };
 
-export function genetic(env, seed, { population = GENETIC.population, elites = GENETIC.elites, tournament = GENETIC.tournament } = {}) {
-  const r = rng(seed);
-  const member = (params) => ({ params, score: env.evaluate(params).score });
-  let pool = [];
-  while (!env.done && pool.length < population) pool.push(member(propose(env, () => sampleParams(r))));
-  const pick = () => {
-    let best;
-    for (let i = 0; i < tournament; i++) {
-      const c = pool[Math.floor(r() * pool.length)];
-      if (!best || c.score > best.score) best = c;
-    }
-    return best.params;
+async function breed(strategy, env, seed, { population = GENETIC.population } = {}) {
+  // Enough generations to use the budget. Elites are not flown again.
+  const elites = Math.max(2, Math.round(population / 12));
+  const generations = 1 + Math.max(0, Math.ceil((env.budget - population) / (population - (strategy === "genetic" ? elites : 0))));
+  const pool = {
+    // Children beyond the budget are not flown.
+    map: async (designs) => designs.map((design) => ({ score: env.done ? 0 : env.evaluate(design).score })),
+    close: async () => {},
   };
-  const cross = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, r() < 0.5 ? a[k] : b[k]]));
-  while (!env.done) {
-    const next = [...pool].sort((a, b) => b.score - a.score).slice(0, elites);
-    while (!env.done && next.length < population)
-      next.push(member(propose(env, () => mutateParams(cross(pick(), pick()), r))));
-    pool = next;
-  }
+  await evolve({ tracks: env.tracks, population, generations, seed, strategy, pool });
 }
+
+export const genetic = (env, seed, options) => breed("genetic", env, seed, options);
+export const randomFolds = (env, seed, options) => breed("random", env, seed, options);
 
 export const REINFORCE = { batch: 16, rate: 0.05, sigma: 0.25, minSigma: 0.08 };
 
@@ -105,4 +101,4 @@ export function rl(env, seed, { batch = REINFORCE.batch, rate = REINFORCE.rate, 
   }
 }
 
-export const POLICIES = { random, local, genetic, rl };
+export const POLICIES = { random, local, rl, genetic, "random-folds": randomFolds };

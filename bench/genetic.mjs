@@ -147,7 +147,7 @@ function ancestry(winner) {
     .map(({ id, generation, score, parents, design }) => ({ id, generation, score, parents: parents.map((p) => p.id), design }));
 }
 
-export async function evolve({ tracks, population = 48, generations = 20, seed = 1, strategy = "genetic", workers = 0, fromExample = false, log = () => {} }) {
+export async function evolve({ tracks, population = 48, generations = 20, seed = 1, strategy = "genetic", workers = 0, fromExample = false, log = () => {}, pool: external }) {
   if (![population, generations].every((n) => Number.isSafeInteger(n) && n > 0) || population < 4 || !Number.isSafeInteger(seed) || !["genetic", "random"].includes(strategy))
     throw Error("Invalid search settings");
   const random = rng(seed), microns = stockFor(tracks), seen = new Set(), history = [];
@@ -162,7 +162,7 @@ export async function evolve({ tracks, population = 48, generations = 20, seed =
       rejected++;
     }
   };
-  const pool = createPool(workers, tracks);
+  const pool = external ?? createPool(workers, tracks);
   let people = [];
   try {
     for (let gen = 1; gen <= generations; gen++) {
