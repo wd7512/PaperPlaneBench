@@ -2,7 +2,7 @@
 // spends the whole budget. Only the way it picks the next design differs.
 import { MAX_TRIES, RANGES, TOGGLE_ODDS, exampleParams, mutateParams, sampleParams, toDesign } from "../search.mjs";
 import { rng } from "../../sim/sheet.js";
-import { evolve } from "../genetic.mjs";
+import { createPool, evolve } from "../genetic.mjs";
 import { createFoldingEnv, OBS_SIZE, STAGES } from "./folding.mjs";
 
 // Draw until the design passes the free validity check.
@@ -35,14 +35,21 @@ export function local(env, seed) {
 // fold sequences, a wider space than the other policies use, so compare it with `random-folds`.
 export const GENETIC = { population: 48 };
 
-async function breed(strategy, env, seed, { population = GENETIC.population } = {}) {
+async function breed(strategy, env, seed, { population = GENETIC.population, workers = 0 } = {}) {
   // Enough generations to use the budget. Elites are not flown again.
   const elites = Math.max(2, Math.round(population / 12));
   const generations = 1 + Math.max(0, Math.ceil((env.budget - population) / (population - (strategy === "genetic" ? elites : 0))));
+  const threads = workers > 0 ? createPool(workers, env.tracks) : null;
   const pool = {
     // Children beyond the budget are not flown.
-    map: async (designs) => designs.map((design) => ({ score: env.done ? 0 : env.evaluate(design).score })),
-    close: async () => {},
+    map: async (designs) => {
+      if (!threads) return designs.map((design) => ({ score: env.done ? 0 : env.evaluate(design).score }));
+      const flown = designs.slice(0, env.budget - env.designs);
+      const results = await threads.map(flown);
+      results.forEach((r, i) => env.record(flown[i], r.score));
+      return designs.map((_, i) => results[i] ?? { score: 0 });
+    },
+    close: async () => threads?.close(),
   };
   await evolve({ tracks: env.tracks, population, generations, seed, strategy, pool });
 }
