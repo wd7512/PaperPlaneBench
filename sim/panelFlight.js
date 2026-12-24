@@ -179,17 +179,16 @@ export function fly(
     );
     const aero = airflow(s, dt / 2);
     let { k, tip } = rate(b, s, wind, model, aero);
-    let clearance = -s[2], top = -s[2], highest = [0, 0, 0];
+    let clearance = -s[2], top = -s[2];
+    const near = []; // [height, point] of everything that could be touching the ceiling
     if (sheet) {
       for (const { r, B, skin } of sheet.coords) {
         let z = 0;
         for (let j = 0; j < B.length; j++) z += B[j] * flex[j];
         const altitude = -s[2] - dot(rot[2], r) - rot[2][2] * z;
         clearance = Math.min(clearance, altitude - skin);
-        if (altitude + skin > top) {
-          top = altitude + skin;
-          highest = [r[0], r[1], r[2] + z];
-        }
+        if (altitude + skin > top) top = altitude + skin;
+        if (altitude + skin >= ceilingM - CONTACT_BAND) near.push([altitude + skin, [r[0], r[1], r[2] + z]]);
       }
     } else
       for (const p of b.points) {
@@ -217,7 +216,7 @@ export function fly(
       point.pos = s.slice(0, 3);
       point.top = ceilingM;
       point.clearance = clearance - excess;
-      if (ceilingImpulse(b, s, rot, highest, restitution, friction)) point.ceilingHit = true;
+      if (ceilingImpulse(b, s, rot, contactPoint(near, top), restitution, friction)) point.ceilingHit = true;
       ({ k } = rate(b, s, wind, model, aero));
     }
     if (i && clearance <= 0) {
@@ -237,6 +236,21 @@ export function fly(
     s = step(s, rate(b, mid, wind, model, airflow(mid, dt / 2)).k, dt);
   }
   throw Error(`No touchdown in ${maxTime} s`);
+}
+// The sheet touches with everything within CONTACT_BAND of its highest point. The impulse acts at
+// the middle of that patch, so two wing tips hitting together give no roll or yaw. Using extents
+// rather than an average keeps it independent of how densely each side is meshed.
+const CONTACT_BAND = 0.002;
+function contactPoint(near, top) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const [height, r] of near) {
+    if (height < top - CONTACT_BAND) continue;
+    for (let i = 0; i < 3; i++) {
+      lo[i] = Math.min(lo[i], r[i]);
+      hi[i] = Math.max(hi[i], r[i]);
+    }
+  }
+  return lo[0] <= hi[0] ? lo.map((x, i) => (x + hi[i]) / 2) : [0, 0, 0];
 }
 // Returns true if the contact point was moving up into the ceiling.
 function ceilingImpulse(b, s, R, rc, e, mu) {

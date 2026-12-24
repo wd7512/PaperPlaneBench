@@ -62,16 +62,17 @@ function stations(tris, side) {
   return out;
 }
 
-// Velocity at p induced by a unit-strength straight vortex segment a -> b.
+// Velocity at p induced by a unit-strength straight vortex segment a -> b. Written out in scalars:
+// this runs a few hundred thousand times per design.
 function segment(p, a, b, out) {
-  const r1 = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], r2 = [p[0] - b[0], p[1] - b[1], p[2] - b[2]];
-  const c = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
-  const cc = c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
-  const l1 = Math.hypot(...r1), l2 = Math.hypot(...r2);
+  const x1 = p[0] - a[0], y1 = p[1] - a[1], z1 = p[2] - a[2];
+  const x2 = p[0] - b[0], y2 = p[1] - b[1], z2 = p[2] - b[2];
+  const cx = y1 * z2 - z1 * y2, cy = z1 * x2 - x1 * z2, cz = x1 * y2 - y1 * x2;
+  const cc = cx * cx + cy * cy + cz * cz;
+  const l1 = Math.hypot(x1, y1, z1), l2 = Math.hypot(x2, y2, z2);
   if (cc < 1e-14 || l1 < 1e-9 || l2 < 1e-9) return;
-  const r0 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const k = (r0[0] * (r1[0] / l1 - r2[0] / l2) + r0[1] * (r1[1] / l1 - r2[1] / l2) + r0[2] * (r1[2] / l1 - r2[2] / l2)) / (4 * Math.PI * cc);
-  out[0] += k * c[0]; out[1] += k * c[1]; out[2] += k * c[2];
+  const k = ((b[0] - a[0]) * (x1 / l1 - x2 / l2) + (b[1] - a[1]) * (y1 / l1 - y2 / l2) + (b[2] - a[2]) * (z1 / l1 - z2 / l2)) / (4 * Math.PI * cc);
+  out[0] += k * cx; out[1] += k * cy; out[2] += k * cz;
 }
 
 // Panels of one half: corners interpolated between stations, ordered left to right in y.
@@ -107,17 +108,26 @@ function lu(A) {
     for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[m][i])) m = r;
     [A[i], A[m]] = [A[m], A[i]];
     [piv[i], piv[m]] = [piv[m], piv[i]];
+    const top = A[i];
     for (let r = i + 1; r < n; r++) {
-      const f = (A[r][i] /= A[i][i]);
-      if (f) for (let c = i + 1; c < n; c++) A[r][c] -= f * A[i][c];
+      const row = A[r];
+      const f = (row[i] /= top[i]);
+      if (f) for (let c = i + 1; c < n; c++) row[c] -= f * top[c];
     }
   }
   return (b) => {
-    const x = piv.map((k) => b[k]);
-    for (let i = 0; i < n; i++) for (let c = 0; c < i; c++) x[i] -= A[i][c] * x[c];
+    const x = Float64Array.from(piv, (k) => b[k]);
+    for (let i = 0; i < n; i++) {
+      const row = A[i];
+      let v = x[i];
+      for (let c = 0; c < i; c++) v -= row[c] * x[c];
+      x[i] = v;
+    }
     for (let i = n - 1; i >= 0; i--) {
-      for (let c = i + 1; c < n; c++) x[i] -= A[i][c] * x[c];
-      x[i] /= A[i][i];
+      const row = A[i];
+      let v = x[i];
+      for (let c = i + 1; c < n; c++) v -= row[c] * x[c];
+      x[i] = v / row[i];
     }
     return x;
   };
@@ -156,7 +166,14 @@ export function influence(patches) {
     if (!R || !L) return !R && !L;
     return ["le", "te", "z"].every((k) => Math.abs(L[k] - R[k]) < 1e-6);
   });
-  if (symmetric) left = right.map((S) => ({ ...S, y: -S.y }));
+  // Both halves then use the average of the two: each half's stations depend on how its faces happen
+  // to be triangulated, which would otherwise make a plane and its mirror image lift differently.
+  if (symmetric) {
+    const L = left, mean = (a, b) => (a + b) / 2;
+    const both = right.map((S, i) => ({ y: mean(S.y, -L[i].y), le: mean(S.le, L[i].le), te: mean(S.te, L[i].te), z: mean(S.z, L[i].z) }));
+    right.splice(0, right.length, ...both);
+    left = right.map((S) => ({ ...S, y: -S.y }));
+  }
   const P = [...panels(left), ...panels(right)];
   const n = P.length;
 
@@ -178,7 +195,7 @@ export function influence(patches) {
   const loadOwner = P.map((p) => owner((p.bound[0][0] + p.bound[1][0]) / 2, (p.bound[0][1] + p.bound[1][1]) / 2));
 
   // Influence of each horseshoe on each control point, in the panel normal direction.
-  const A = P.map(() => new Array(n).fill(0));
+  const A = P.map(() => new Float64Array(n));
   for (let i = 0; i < n; i++) {
     const cp = P[i].ctrl;
     for (let j = 0; j < n; j++) {
