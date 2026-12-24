@@ -37,6 +37,16 @@ A **generalist** submits one design for the selected tracks. A **specialist** st
 
 Two extra tasks use a simulation of the [machine launcher](hardware/SHOPPING_LIST_AND_BUILD_GUIDE.md): tune its angle and power for a fixed Classic Dart, or design a plane together with its launch settings. They are scored separately from the tracks above. See [bench/LAUNCHER.md](bench/LAUNCHER.md).
 
+## Search environment
+
+Random search, local search, a basic RL agent and the [genetic search](bench/HARNESSES.md) share one environment (`bench/env/`). A design goes in, and the judge's score and flight diagnostics come out. Every policy gets the same budget of flown designs, logs the same history and is scored on the held-out final grid. Designs that fail validation cost nothing.
+
+```sh
+node bench/env/run.mjs --policy all --tracks cruiser --budget 300 --repeats 5 --out runs/env
+```
+
+`createEnv` takes a whole design at once. `createFoldingEnv` offers the same environment one folding step at a time, with a reward after the last step, for RL agents. A new policy is a function of `(env, seed)` in `bench/env/policies.mjs`. `random`, `local` and `rl` search the 17 parameters of `bench/search.mjs`. `genetic` searches fold sequences, so compare it with `random-folds`, which samples the same space.
+
 ## Model experiments
 
 These commands make paid API requests. Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` for the chosen provider. Set `MODEL` to a model identifier and `N` to the planned number of replicate blocks. Vision uses the lockfile's Playwright Chromium.
@@ -48,7 +58,7 @@ npm run replay -- runs/study/*.json
 node bench/summarize.mjs runs/study/*.json
 ```
 
-The generalist matrix runs one zero-shot session and three five-proposal sessions per block. A failed session is saved as incomplete and the matrix continues. To retry it, rerun with `--group <id>` and the same `--out`; complete sessions are skipped. `--feedback raw` removes design advice from feedback and `--no-example` removes the example design from the prompt. For a separate specialist study use `node bench/runner.js --mode specialist --tracks core --agentic --max-tools 10 --provider openai --model "$MODEL" --repeats "$N" --out runs/specialists`. The [Inspect adapter](inspect_eval/README.md) has its own message and submission policy.
+The generalist matrix runs one zero-shot session and three five-proposal sessions per block. A failed session is saved as incomplete and the matrix continues. To retry it, rerun with `--group <id>` and the same `--out`; complete sessions are skipped. `--feedback raw` removes design advice from feedback and `--no-example` removes the example design from the prompt. For a separate specialist study use `node bench/runner.js --mode specialist --tracks core --agentic --max-tools 10 --provider openai --model "$MODEL" --repeats "$N" --out runs/specialists`. The [Inspect adapter](inspect_eval/README.md) has its own message and submission policy. To use opencode, another MCP client or timed Harbor tasks, see [other harnesses](bench/HARNESSES.md).
 
 Non-model baselines use the same budget, development evaluator and selection rule. They need no credentials:
 

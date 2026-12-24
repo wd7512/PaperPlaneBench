@@ -8,14 +8,14 @@ import { rng } from "../sim/sheet.js";
 export const STRATEGIES = ["random", "local"];
 
 // Search space over the relative primitives in the prompt.
-const RANGES = {
+export const RANGES = {
   noseDepth: [60, 140], noseInset: [0, 10], tuck: [0.05, 0.35], sweepTail: [15, 95],
   keelHeight: [12, 45], keelNoseFrac: [0, 1], dihedral: [-5, 20],
   wingletSpan: [0.6, 0.95], wingletAngle: [40, 90],
   camber: [-3, 5], reflex: [-2, 6], washout: [-8, 8],
 };
-const TOGGLE_ODDS = { useNose: 0.9, useTuck: 0.3, useSweep: 0.8, useWinglet: 0.4, sealed: 0.5 };
-const MAX_TRIES = 500;
+export const TOGGLE_ODDS = { useNose: 0.9, useTuck: 0.3, useSweep: 0.8, useWinglet: 0.4, sealed: 0.5 };
+export const MAX_TRIES = 500;
 
 const round = (x) => Math.round(x * 10) / 10;
 const clip = (x, [lo, hi]) => Math.min(hi, Math.max(lo, x));
@@ -56,7 +56,7 @@ export function exampleParams() {
   return { ...p, camber: s.camber, reflex: s.reflex, washout: s.washout_deg ?? 0, sealed: Boolean(s.sealed) };
 }
 
-function sampleParams(random) {
+export function sampleParams(random) {
   const p = {};
   for (const [k, r] of Object.entries(RANGES)) p[k] = r[0] + random() * (r[1] - r[0]);
   for (const [k, odds] of Object.entries(TOGGLE_ODDS)) p[k] = random() < odds;
@@ -67,7 +67,7 @@ function gaussian(random) {
   return Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
 }
 
-function mutateParams(base, random) {
+export function mutateParams(base, random) {
   const p = { ...base };
   for (const [k, r] of Object.entries(RANGES))
     if (random() < 0.5) p[k] = clip(p[k] + gaussian(random) * 0.1 * (r[1] - r[0]), r);
