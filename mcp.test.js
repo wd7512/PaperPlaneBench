@@ -134,6 +134,12 @@ test("Harbor tasks state the time limit and do not name the benchmark to the age
   assert.match(taskToml({ slug: "ceiling-cap", track: "ceiling_cap", minutes: 7 }), /timeout_sec = 420\.0/);
 });
 
+test("the agent phase is offline unless a host is allowed", () => {
+  const agent = (allowHosts) => taskToml({ slug: "x", track: "ceiling_cap", minutes: 7, allowHosts }).split("[agent]")[1].split("[verifier]")[0];
+  assert.match(agent(), /network_mode = "no-network"/);
+  assert.match(agent(["10.0.0.1"]), /network_mode = "allowlist"\nallowed_hosts = \["10\.0\.0\.1"\]/);
+});
+
 test("the plane command reaches the simulator service", async (t) => {
   const server = await serveHttp(createSession({ tracks, practice: true }));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plane-"));

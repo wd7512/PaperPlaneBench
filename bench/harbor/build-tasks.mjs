@@ -1,5 +1,6 @@
 // Generate one timed Harbor task per track. No model calls.
-// Usage: node bench/harbor/build-tasks.mjs [--tracks all] [--minutes 15] [--out dist/harbor]
+// Usage: node bench/harbor/build-tasks.mjs [--tracks all] [--minutes 15] [--out dist/harbor] [--allow-host <host or IP>]...
+// The agent phase has no internet. --allow-host opens single hosts, such as a model proxy.
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -27,7 +28,7 @@ export function bestKnown(track) {
   throw Error(`No valid known design for ${track}`);
 }
 
-export const taskToml = ({ slug, track, minutes }) => `schema_version = "1.4"
+export const taskToml = ({ slug, track, minutes, allowHosts = [] }) => `schema_version = "1.4"
 artifacts = ["/app/plane.json", { source = "/logs/practice.jsonl", service = "simulator" }]
 
 [task]
@@ -41,23 +42,30 @@ track = "${track}"
 
 [agent]
 timeout_sec = ${minutes * 60}.0
+${allowHosts.length ? `network_mode = "allowlist"\nallowed_hosts = ${JSON.stringify(allowHosts)}` : 'network_mode = "no-network"'}
 
 [verifier]
 timeout_sec = 300.0
 environment_mode = "separate"
 
 [verifier.environment]
-network_mode = "public"
+network_mode = "no-network"
 memory_mb = 1024
 
 [environment]
 build_timeout_sec = 600.0
 memory_mb = 2048
 
+[environment.healthcheck]
+command = "node -e \\"fetch('http://127.0.0.1:8123/mcp').then(r => process.exit(r.status === 405 ? 0 : 1), () => process.exit(1))\\""
+interval_sec = 1.0
+timeout_sec = 5.0
+retries = 30
+
 [[environment.mcp_servers]]
 name = "paperplane"
 transport = "streamable-http"
-url = "http://simulator:8123/mcp"
+url = "http://127.0.0.1:8123/mcp"
 `;
 
 export function instruction({ track, minutes }) {
@@ -75,12 +83,12 @@ A practice simulator is available as a command, with no limit on use other than 
 - \`plane check [file]\` validates the folds and prints the geometry.
 - \`plane fly [file]\` runs practice flights and prints a score out of 100 with feedback.
 
-The final score uses the same simulator with launch conditions that differ from practice, plus copies of your plane with small folding errors. Your score is compared with the best known design. You may write your own scripts, for example to search over designs. Do not look for existing solutions online.
+The final score uses the same simulator with launch conditions that differ from practice, plus copies of your plane with small folding errors. Your score is compared with the best known design. You may write your own scripts, for example to search over designs. There is no internet access.
 
 ${rules}`;
 }
 
-export async function buildTask({ track, minutes, out, bundles }) {
+export async function buildTask({ track, minutes, out, bundles, allowHosts }) {
   const slug = track.replaceAll("_", "-");
   const dir = path.join(out, slug), { design, score } = bestKnown(track);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -88,27 +96,20 @@ export async function buildTask({ track, minutes, out, bundles }) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), text, { mode });
   };
-  write("task.toml", taskToml({ slug, track, minutes }));
+  write("task.toml", taskToml({ slug, track, minutes, allowHosts }));
   write("instruction.md", instruction({ track, minutes }));
   // The agent's image holds only the client. The simulator runs in its own container.
   write("environment/Dockerfile", `FROM ${NODE}\nCOPY plane.mjs /usr/local/bin/plane\nRUN chmod 755 /usr/local/bin/plane\nWORKDIR /app\n`);
   write("environment/plane.mjs", fs.readFileSync(path.join(here, "plane.mjs"), "utf8"));
   write("environment/docker-compose.yaml", `services:
-  main:
-    depends_on:
-      simulator:
-        condition: service_healthy
+  # Sharing the agent's network keeps the simulator on 127.0.0.1 when the internet is cut off.
   simulator:
     build:
       context: ./simulator
     init: true
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8123/mcp').then(r => process.exit(r.status === 405 ? 0 : 1), () => process.exit(1))"]
-      interval: 1s
-      timeout: 5s
-      retries: 30
+    network_mode: service:main
 `);
-  write("environment/simulator/Dockerfile", `FROM ${NODE}\nCOPY server.mjs /srv/server.mjs\nRUN mkdir -p /logs\nCMD ["node", "/srv/server.mjs", "--practice", "--tracks", "${track}", "--host", "0.0.0.0", "--port", "8123", "--log", "/logs/practice.jsonl"]\n`);
+  write("environment/simulator/Dockerfile", `FROM ${NODE}\nCOPY server.mjs /srv/server.mjs\nRUN mkdir -p /logs\nCMD ["node", "/srv/server.mjs", "--practice", "--tracks", "${track}", "--port", "8123", "--log", "/logs/practice.jsonl"]\n`);
   write("environment/simulator/server.mjs", bundles.server);
   write("tests/Dockerfile", `FROM ${NODE}\nCOPY . /tests/\nRUN chmod 755 /tests/test.sh && mkdir -p /app\nWORKDIR /app\n`);
   write("tests/test.sh", "#!/bin/sh\nset -eu\nexec node /tests/judge.mjs\n", 0o755);
@@ -121,10 +122,10 @@ export async function buildTask({ track, minutes, out, bundles }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const string = { type: "string" };
-  const { values: v } = parseArgs({ options: { tracks: string, minutes: string, out: string } });
+  const { values: v } = parseArgs({ options: { tracks: string, minutes: string, out: string, "allow-host": { type: "string", multiple: true } } });
   const minutes = Number(v.minutes ?? 15), out = path.resolve(v.out ?? path.join(here, "../../dist/harbor"));
   if (!(minutes > 0)) throw Error("Invalid time limit");
   const bundles = { server: await bundle("../mcp-server.mjs"), judge: await bundle("judge.mjs") };
-  for (const track of parseTracks(v.tracks)) console.log(await buildTask({ track, minutes, out, bundles }));
+  for (const track of parseTracks(v.tracks)) console.log(await buildTask({ track, minutes, out, bundles, allowHosts: v["allow-host"] }));
   console.log(`Tasks written to ${out}`);
 }

@@ -15,7 +15,7 @@ try {
   console.error(`Cannot read ${file}: ${error.message}`);
   process.exit(1);
 }
-const res = await fetch(process.env.PLANE_SIMULATOR ?? "http://simulator:8123/mcp", {
+const res = await fetch(process.env.PLANE_SIMULATOR ?? "http://127.0.0.1:8123/mcp", {
   method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { design } } }),
 });
 const { result, error } = await res.json();
