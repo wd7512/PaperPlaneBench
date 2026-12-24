@@ -8,10 +8,10 @@ import { evaluateReferences } from "./runner.js";
 import { extractJson } from "./schema.js";
 import { runSearch } from "./search.mjs";
 
-// Equal, allowing the round-off between the Rust and JavaScript flight engines.
+// Equal, allowing the round-off between the Rust and JavaScript flight engines (3e-8 m on long flights).
 function close(actual, expected, message = "differs", at = "") {
   if (typeof expected === "number" && typeof actual === "number")
-    return assert.ok(Math.abs(actual - expected) <= 1e-9, `${message}${at}: ${actual} != ${expected}`);
+    return assert.ok(Math.abs(actual - expected) <= 1e-6, `${message}${at}: ${actual} != ${expected}`);
   if (expected === null || typeof expected !== "object" || actual === null || typeof actual !== "object")
     return assert.equal(actual, expected, message + at);
   assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), message + at);

@@ -11,7 +11,7 @@ node bench/rust/compare.mjs # both engines on the same planes
 | Rust | Stands in for | Agreement with JavaScript |
 |---|---|---|
 | `src/lattice.rs` | `influence` in `sim/vlm.js`, the wing-lift setup | bit for bit |
-| `src/lib.rs` | `fly` in `sim/panelFlight.js` and `flow`/`step` in `sim/paper.js`, realistic model | positions within about 1e-12 m |
+| `src/lib.rs` | `fly` in `sim/panelFlight.js` and `flow`/`step` in `sim/paper.js`, realistic model | positions within about 1e-12 m on practice throws, 3e-8 m on long scored flights |
 
 JavaScript is the reference. It is used when the module is not built, so a fresh clone and the Harbor task containers run JavaScript.
 
