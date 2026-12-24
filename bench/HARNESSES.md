@@ -1,0 +1,38 @@
+# Running other agent harnesses
+
+`bench/agent.js` is the benchmark's own agent loop. The tools below let other harnesses fly planes with the same simulator. Report these results separately from the Node matrix: tools, budgets and prompts differ. None of these files change the simulator hash.
+
+## MCP server
+
+```sh
+node bench/mcp-server.mjs --tracks core --max-tools 10               # stdio
+node bench/mcp-server.mjs --tracks core --max-tools 10 --port 8123   # http://127.0.0.1:8123/mcp
+```
+
+It offers `inspect_geometry`, `simulate_plane` and `submit_final`. The server enforces the tool budget and never returns final scores. One process is one session. The stdio server is for trying the tools by hand: a client with file access can read this repository, including the known designs and final launch conditions.
+
+## opencode with a tool budget
+
+```sh
+node bench/run-opencode.mjs --model opencode/<id> --tracks all --max-tools 10 --repeats 3 --out runs/opencode
+node bench/run-opencode.mjs --model local/<id> --base-url http://127.0.0.1:11434/v1
+npm run replay -- runs/opencode/*.json
+```
+
+This needs Linux, [bubblewrap](https://github.com/containers/bubblewrap) and opencode. The prompt matches `bench/agent.js`. opencode runs in a sandbox without this repository, the home directory or host environment variables, and all its built-in tools are denied. The simulator stays outside. Quota errors, provider errors and timeouts are saved as incomplete sessions unless a design was already submitted.
+
+## Timed Harbor tasks
+
+```sh
+node bench/harbor/build-tasks.mjs --tracks all --minutes 15   # writes dist/harbor/<track>
+harbor run -p dist/harbor/ceiling-cap -a oracle
+```
+
+Each track becomes a [Harbor](https://pypi.org/project/harbor/) task limited by wall-clock time instead of tool calls. The agent has a shell, runs `plane check` and `plane fly` as often as it likes, and is scored on `/app/plane.json` when time runs out.
+
+- **Isolation:** the simulator runs in a second container, and the verifier in a third that starts after the agent stops. The agent's container has no benchmark code.
+- **Reward:** the final score divided by that of the best design in `bench/showcase.json`, capped at 1. A reward of 1 means matching it. `reward.json` also holds the raw score.
+- **Practice log:** every practice call is saved with its time in the `practice.jsonl` artifact, to plot the best score against time.
+- **MCP:** the task also declares the simulator as an MCP server. Harnesses that ignore it still have the `plane` command.
+- **Limitation:** the network is public so that agents can reach their model. An agent could find this repository online. The instruction forbids it, but check transcripts, or restrict the network where the host supports it.
+- **Comparability:** practice flights take CPU time, so compare runs only on similar machines at the same concurrency.
