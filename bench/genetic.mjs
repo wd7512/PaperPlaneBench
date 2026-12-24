@@ -1,6 +1,7 @@
 // Genetic search over fold sequences and shaping, scored by the development evaluator.
 // Usage: node bench/genetic.mjs [--tracks all|core|a,b] [--population 48] [--generations 20] [--seed 1]
 //          [--strategy genetic|random] [--workers 4] [--from-example] [--out runs/genetic] [--profile]
+//          [--staged] [--save runs/genetic/name.jsonl]
 // Uses far more flights than the five-proposal model arms, so report it separately from them.
 // Only the best development design gets the final launch set, once. --profile runs on one thread
 // and prints where the CPU time goes.
@@ -17,6 +18,7 @@ import { judgeSubmission, stockFor } from "./judge.js";
 import { compileSubmission } from "./schema.js";
 import { exampleParams, toDesign } from "./search.mjs";
 import { parseTracks } from "./mcp-server.mjs";
+import { createStagedPool } from "./practice.mjs";
 
 const file = fileURLToPath(import.meta.url);
 
@@ -147,7 +149,7 @@ function ancestry(winner) {
     .map(({ id, generation, score, parents, design }) => ({ id, generation, score, parents: parents.map((p) => p.id), design }));
 }
 
-export async function evolve({ tracks, population = 48, generations = 20, seed = 1, strategy = "genetic", workers = 0, fromExample = false, log = () => {} }) {
+export async function evolve({ tracks, population = 48, generations = 20, seed = 1, strategy = "genetic", workers = 0, fromExample = false, log = () => {}, pool: external }) {
   if (![population, generations].every((n) => Number.isSafeInteger(n) && n > 0) || population < 4 || !Number.isSafeInteger(seed) || !["genetic", "random"].includes(strategy))
     throw Error("Invalid search settings");
   const random = rng(seed), microns = stockFor(tracks), seen = new Set(), history = [];
@@ -162,7 +164,7 @@ export async function evolve({ tracks, population = 48, generations = 20, seed =
       rejected++;
     }
   };
-  const pool = createPool(workers, tracks);
+  const pool = external ?? createPool(workers, tracks);
   let people = [];
   try {
     for (let gen = 1; gen <= generations; gen++) {
@@ -224,10 +226,13 @@ export function summarizeProfile({ nodes, samples, timeDeltas }) {
 async function main() {
   const string = { type: "string" }, flag = { type: "boolean" };
   const { values: v } = parseArgs({ options: { tracks: string, population: string, generations: string, seed: string, strategy: string,
-    workers: string, out: string, "from-example": flag, profile: flag } });
+    workers: string, out: string, "from-example": flag, profile: flag, staged: flag, save: string } });
   const options = { tracks: parseTracks(v.tracks), population: Number(v.population ?? 48), generations: Number(v.generations ?? 20), seed: Number(v.seed ?? 1),
     strategy: v.strategy, workers: v.profile ? 0 : Number(v.workers ?? os.availableParallelism()), fromExample: v["from-example"],
     log: (h) => console.log(`gen ${h.generation}  evals ${h.evaluations}  best ${h.best}  mean ${h.mean}  ${h.folds.join(" > ")}`) };
+  // --staged varies the practice launches and drops poor designs early; --save makes it resumable.
+  if (v.save && !v.staged) throw Error("--save needs --staged");
+  if (v.staged) options.pool = createStagedPool({ tracks: options.tracks, workers: options.workers, saveFile: v.save });
   let session;
   if (v.profile) {
     session = new Session();
@@ -236,6 +241,7 @@ async function main() {
     await session.post("Profiler.start");
   }
   const result = await evolve(options);
+  if (options.pool) result.practice = { staged: true, ...options.pool.stats };
   if (session) {
     result.profile = summarizeProfile((await session.post("Profiler.stop")).profile);
     console.table(result.profile.files);
