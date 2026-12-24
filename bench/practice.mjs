@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { paper } from "../sim/paper.js";
-import { fly } from "../sim/panelFlight.js";
+import { fly } from "#flight"; // Rust if built. See bench/rust.
 import { SIM_VERSION, TRACKS, normalizeScore, stockFor } from "./judge.js";
 import { compileSubmission } from "./schema.js";
 
