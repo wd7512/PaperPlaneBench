@@ -13,7 +13,8 @@
     "record-video": "node bench/record-race.mjs",
     "record-clips": "node bench/record-clips.mjs",
     "replay": "node bench/replay.mjs",
-    "probes": "node paper/probes.mjs"
+    "probes": "node paper/probes.mjs",
+    "build:rust": "rustup target add wasm32-unknown-unknown && cd bench/rust && cargo build --release --target wasm32-unknown-unknown"
   },
   "dependencies": {
     "esbuild": "^0.28.2",
@@ -21,5 +22,15 @@
   },
   "devDependencies": {
     "playwright": "^1.50.0"
+  },
+  "imports": {
+    "#flight": {
+      "browser": "./sim/panelFlight.js",
+      "default": "./bench/rust/flight.mjs"
+    },
+    "#lattice": {
+      "browser": "./sim/vlm.js",
+      "default": "./bench/rust/vlm.mjs"
+    }
   }
 }

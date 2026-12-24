@@ -1,4 +1,4 @@
-// Stands in for fly() in sim/panelFlight.js, flown in Rust. The path holds what the judge reads:
+// fly() as the judge imports it: flown in Rust when available, else by sim/panelFlight.js. The path holds what the judge reads:
 // t, pos, flex and ceilingHit. Attitude, speed and clearance are not returned, so anything that
 // draws or replays a flight should use the JavaScript version. Anything the port does not cover
 // (no sheet, the legacy model) is passed on to JavaScript.
@@ -28,7 +28,7 @@ function pack(sheet) {
 export function fly(b, options = {}) {
   const { speed = 8, angle = 8, offset = 4, wind = 0, bank = 0, height = 1.6, dt = 0.005, maxTime = 10,
     ceilingM = Infinity, restitution = 0.2, friction = 0.3, sheet = null } = options;
-  if (!sheet?.params.realistic || sheet.params.legacy || Array.isArray(wind)) return flyJs(b, options);
+  if (!call || !sheet?.params.realistic || sheet.params.legacy || Array.isArray(wind)) return flyJs(b, options);
   let plane = packed.get(sheet);
   if (!plane) packed.set(sheet, (plane = pack(sheet)));
   const read = call("run_flight",

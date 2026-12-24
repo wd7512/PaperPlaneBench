@@ -1,7 +1,7 @@
 // Full search iterations per minute on a fixed set of planes: fold idea, validity check, build the
 // plane, practice throws in the simulator. The planes depend only on --seed, so runs are comparable.
 //   node bench/speed.mjs [--planes 200] [--workers N] [--track ceiling_cap] [--seed 1]
-// Add --import ./bench/rust/register.mjs after `node` to measure with the Rust parts.
+// Uses the Rust engine if built (bench/rust); PPB_ENGINE=js measures JavaScript.
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";

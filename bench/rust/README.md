@@ -1,24 +1,21 @@
-# Rust parts
+# Rust engine
 
-Optional faster versions of the two places where almost all the time goes, compiled to WebAssembly:
-
-| Rust | Replaces | Agreement with JavaScript |
-|---|---|---|
-| `src/lattice.rs` | `influence` in `sim/vlm.js`, the wing-lift setup | bit for bit |
-| `src/lib.rs` | `fly` in `sim/panelFlight.js` and `flow`/`step` in `sim/paper.js`, realistic model | positions within about 1e-12 m |
-
-JavaScript stays the default and the reference. One flag switches the Rust parts on for a script and its worker threads, with the same judge, diagnostics and final scoring:
+The two places where almost all the time goes are also written in Rust, compiled to WebAssembly. Once built, the judge uses them by default:
 
 ```sh
-rustup target add wasm32-unknown-unknown
-(cd bench/rust && cargo build --release --target wasm32-unknown-unknown)  # from here, so .cargo/config.toml applies
-node bench/rust/compare.mjs                                             # both versions on the same planes
-node --import ./bench/rust/register.mjs bench/speed.mjs                  # full iterations per minute
-node --import ./bench/rust/register.mjs bench/genetic.mjs --tracks ceiling_cap
+npm run build:rust          # needs cargo; no crates are used
+PPB_ENGINE=js node ...      # force JavaScript
+node bench/rust/compare.mjs # both engines on the same planes
 ```
 
-It needs Node 22.15 or newer. No crates are used.
+| Rust | Stands in for | Agreement with JavaScript |
+|---|---|---|
+| `src/lattice.rs` | `influence` in `sim/vlm.js`, the wing-lift setup | bit for bit |
+| `src/lib.rs` | `fly` in `sim/panelFlight.js` and `flow`/`step` in `sim/paper.js`, realistic model | positions within about 1e-12 m on practice throws, 3e-8 m on long scored flights |
 
-- **Not ported:** fold checking, plane geometry, the sheet setup in `paper()` and scoring. Together they are about an eighth of the time once the two parts above are in Rust.
-- **Flight paths** from the Rust version hold only what the judge reads (time, position, flex, ceiling hits). Draw or replay flights with JavaScript.
-- **Changing the physics:** a change to `sim/vlm.js`, `fly` or `flow`/`step` has to be made here too. `rust.test.js` fails if they drift apart and is skipped when the module has not been built.
+JavaScript is the reference. It is used when the module is not built, so a fresh clone and the Harbor task containers run JavaScript.
+
+- **Changing the physics:** edit the JavaScript. `ported.json` records the files the port was made from, so the Rust engine switches itself off and `rust.test.js` fails until the change is made here too. Then update the hashes with `sha256sum sim/panelFlight.js sim/paper.js sim/vlm.js`.
+- **Flight paths** from the Rust engine hold only what the judge reads (time, position, flex, ceiling hits). Code that draws or replays a flight imports `sim/panelFlight.js` directly.
+- **Not ported:** fold checking, plane geometry, the sheet setup in `paper()` and scoring.
+- A build left over from older Rust sources is not detected; rebuild after pulling changes to `src/`.

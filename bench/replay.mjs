@@ -8,6 +8,16 @@ import { evaluateReferences } from "./runner.js";
 import { extractJson } from "./schema.js";
 import { runSearch } from "./search.mjs";
 
+// Equal, allowing the round-off between the Rust and JavaScript flight engines (3e-8 m on long flights).
+function close(actual, expected, message = "differs", at = "") {
+  if (typeof expected === "number" && typeof actual === "number")
+    return assert.ok(Math.abs(actual - expected) <= 1e-6, `${message}${at}: ${actual} != ${expected}`);
+  if (expected === null || typeof expected !== "object" || actual === null || typeof actual !== "object")
+    return assert.equal(actual, expected, message + at);
+  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), message + at);
+  for (const k of Object.keys(expected)) close(actual[k], expected[k], message, `${at}.${k}`);
+}
+
 export function verify(run) {
   const local = manifest();
   for (const key of ["version", "simHash", "hashes", "prompt", "tracks", "seeds"])
@@ -25,13 +35,13 @@ export function verify(run) {
       // Historical reference IDs are not unique. Match against the frozen design name.
       const matches = refs.filter(r => r.entry.name === row.entry.name);
       assert.equal(matches.length, 1, "Unknown or ambiguous reference design");
-      assert.deepEqual(row, JSON.parse(JSON.stringify(matches[0])), row.entry.name + " differs");
+      close(row, JSON.parse(JSON.stringify(matches[0])), row.entry.name + " differs");
       continue;
     }
     if (row.provider === "search") {
       // Search baselines are deterministic given the seed: regenerate the whole session.
       const again = runSearch({ strategy: row.model.replace(/-search$/, ""), tracks, turns: run.config.budget.turns, seed: run.config.seed });
-      assert.deepEqual(row, JSON.parse(JSON.stringify(again)), "Search session differs");
+      close(row, JSON.parse(JSON.stringify(again)), "Search session differs");
       continue;
     }
     if (row.selectedTurn) {
@@ -39,7 +49,7 @@ export function verify(run) {
       let best;
       for (const turn of row.history) {
         const dev = judgeSubmission(turn.reply, { tracks, meta, quick: true, keepSamplePath: run.config.condition === "vision", advice });
-        assert.deepEqual(turn.tracks, JSON.parse(JSON.stringify(dev.tracks)));
+        close(turn.tracks, JSON.parse(JSON.stringify(dev.tracks)));
         if (run.config.condition === "vision" && turn.ok && turn.turn < row.history.length)
           assert.ok(turn.imageBase64?.startsWith("iVBOR"), "Missing PNG feedback");
         assert.equal(turn.feedback, dev.feedback);
@@ -76,7 +86,7 @@ export function verify(run) {
     }
     const result = judgeSubmission(row.finalRaw, { tracks, meta });
     for (const [key, value] of Object.entries(JSON.parse(JSON.stringify(result))))
-      assert.deepEqual(row[key], value, row.model + " differs on " + key);
+      close(row[key], value, row.model + " differs on " + key);
   }
 }
 
