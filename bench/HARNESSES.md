@@ -37,6 +37,20 @@ Each track becomes a [Harbor](https://pypi.org/project/harbor/) task limited by 
 - **Network:** the agent has no internet while it works, so it cannot look up designs or this repository. The simulator shares its network and stays reachable. Agent setup runs before the cut-off. Open only the model's address: `harbor run ... --allow-agent-host api.example.com`, or build the tasks with `--allow-host <host or IP>` for runners that do not pass that flag. harbor-research-runner on a bridge network needs `--allow-host` set to its `proxy.container_host`. Anything reachable through an allowed host stays reachable, so do not allow a general proxy.
 - **Comparability:** practice flights take CPU time, so compare runs only on similar machines at the same concurrency.
 
+## Running a model on the timed tasks (harbor-research-runner)
+
+```sh
+node bench/harbor/study.mjs --hrr ../harbor-research-runner                 # all 7 tracks, 3 repeats, 15 minutes each
+node bench/harbor/study.mjs --hrr ../harbor-research-runner --tracks crosswind --repeats 1 --minutes 5
+node bench/harbor/study.mjs --hrr ../harbor-research-runner --resume <run id>
+```
+
+This builds the tasks, checks them with their reference solutions, builds opencode 2.6.7 if needed, and runs [harbor-research-runner](https://github.com/wd7512/harbor-research-runner) (install it with `uv sync`). Everything is written under `runs/hrr/`. `results/<run id>/curve.csv` has one row per practice flight: flights used, seconds, practice score, and the best practice design's final score. `summary.csv` has one row per trial.
+
+- **Key:** set `OPENROUTER_API_KEY`. `openrouter_free_only_key` is used for models ending in `:free`.
+- **Free quota:** an OpenRouter account that has bought under $10 of credit gets [50 free requests a day](https://openrouter.ai/docs/api/reference/limits) across all keys and models. One 15-minute trial has used 30. A run that hits the limit halts and can be resumed the next day.
+- **Behind an HTTPS proxy:** hrr's model proxy ignores `HTTPS_PROXY`, so the script runs `relay.mjs` on loopback to send model requests through it. `hrr build-harness` does not pass proxy settings into `docker build` either, so build the image there by hand first.
+
 ## Genetic search
 
 ```sh
@@ -60,3 +74,32 @@ Results on `ceiling_cap`, population 48, 20 generations:
 - **After the ceiling contact fix** the seed 3 winner scores 96.0, not 97.8. The table above is from before the fix.
 - **The seed 3 winner** is `bench/submissions/genetic-ceiling-cap.json`. It touches the ceiling on all 24 final launches and skims along it, so it depends on how the simulator models that contact.
 - **Video:** `node bench/video/genetic-video.mjs <result.json> <out.mp4>` shows the winner's ancestors in flight. It needs ffmpeg and Playwright.
+
+### Staged practice
+
+`--staged` flies every design once and only promising ones four more times, on launches that vary
+speed and angle inside each track's range (`bench/practice.mjs`). No final launch or folding error
+is practised. `--save run.jsonl` keeps every result, so rerunning the same command after a crash
+resumes it. Staged practice costs more per plane: on `ceiling_cap` with 4 cores it measured 328
+planes a minute against 412 for the two-throw practice.
+
+```sh
+node bench/genetic.mjs --tracks cruiser --population 100 --generations 20 --seed 1 --staged --save runs/cruiser.jsonl
+```
+
+Final scores, population 100, 20 generations, one seed each (`all` is one design scored on all seven):
+
+| Tracks | Genetic | Random | Best in showcase.json |
+|---|---:|---:|---:|
+| cruiser | 89.3 | 85.4 | 58.1 |
+| wr_distance | 99.7 | 83.6 | 100 |
+| hang_time | 96.4 | 78.5 | 88.7 |
+| ceiling_cap | 63.3 | 47.0 | 78.3 |
+| crosswind | 87.0 | 34.0 | 79.3 |
+| tail_payload | 72.6 | 64.0 | 46.1 |
+| humid_thin | 74.4 | 43.8 | 86.0 |
+| all | 51.4 | 35.7 | 54.5 |
+
+One seed is not proof that breeding beats random search, and these runs fly far more designs than
+the model arms. `wr_distance` scores stop at 100: the genetic winner flies 49 m and the showcase
+design 57 m. The `hang_time` winner is flagged as buckled.
