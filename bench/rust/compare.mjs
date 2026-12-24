@@ -1,35 +1,40 @@
-// Flies the same planes with the JavaScript and Rust flight loops and reports how far apart they are.
+// Runs the judge's parts both ways on the same planes and reports how far apart they are.
 //   node bench/rust/compare.mjs [--planes 28] [--seed 99]
-import { parseArgs } from "node:util";
-import { ALL_TRACKS, TRACKS, evaluateTrack, launchGrid } from "../judge.js";
+import { isDeepStrictEqual, parseArgs } from "node:util";
+import { ALL_TRACKS, TRACKS, launchGrid } from "../judge.js";
 import { compileSubmission } from "../schema.js";
 import { express, sampleGenome } from "../genetic.mjs";
 import { paper } from "../../sim/paper.js";
 import { fly } from "../../sim/panelFlight.js";
+import { influence } from "../../sim/vlm.js";
 import { rng } from "../../sim/sheet.js";
-import { flyRust } from "./flight.mjs";
-import { evaluateRust } from "./evaluate.mjs";
+import { fly as flyRust } from "./flight.mjs";
+import { influence as influenceRust } from "./vlm.mjs";
 
 const { values: v } = parseArgs({ options: { planes: { type: "string" }, seed: { type: "string" } } });
 const count = Number(v.planes ?? 28), random = rng(Number(v.seed ?? 99));
-let flights = 0, exact = 0, worstPath = 0, worstScore = 0, designs = 0;
+let designs = 0, lattices = 0, flights = 0, worst = 0;
 while (designs < count) {
   const c = compileSubmission(express(sampleGenome(random)), { microns: 120 });
   if (!c.ok) continue;
   const track = TRACKS[ALL_TRACKS[designs++ % ALL_TRACKS.length]];
+  const options = { ...track.options, payload: track.payload };
+  const patches = paper(c.entry, options).b.patches;
+  const js = influence(patches), rs = influenceRust(patches);
+  // Bit for bit: every entry of the matrix and the summary numbers.
+  if (js === null ? rs !== null : !isDeepStrictEqual([js.wing, js.G, js.symmetric, js.cla, js.area], [rs.wing, rs.G, rs.symmetric, rs.cla, rs.area]))
+    lattices++;
   for (const launch of launchGrid(track, true)) {
-    const options = { ...track.options, payload: track.payload };
     const settings = { ceilingM: track.ceilingM, ...track.flight, ...launch, dt: 0.001 };
     const a = paper(c.entry, options), b = paper(c.entry, options);
-    const js = fly(a.b, { sheet: a, ...settings }), rs = flyRust(b, settings, true);
-    let apart = js.length === rs.points ? 0 : Infinity;
-    for (let i = 0; i < Math.min(js.length, rs.points); i++)
-      for (let k = 0; k < 3; k++) apart = Math.max(apart, Math.abs(js[i].pos[k] - rs.path[3 * i + k]));
+    const x = fly(a.b, { sheet: a, ...settings }), y = flyRust(b.b, { sheet: b, ...settings });
+    let apart = x.length === y.length ? 0 : Infinity;
+    for (let i = 0; i < Math.min(x.length, y.length); i++)
+      for (let k = 0; k < 3; k++) apart = Math.max(apart, Math.abs(x[i].pos[k] - y[i].pos[k]));
     flights++;
-    if (apart === 0) exact++;
-    worstPath = Math.max(worstPath, apart);
+    worst = Math.max(worst, apart);
   }
-  worstScore = Math.max(worstScore, Math.abs(evaluateTrack(c.entry, track.id, { quick: true }).score - evaluateRust(c.entry, track.id).score));
 }
-console.log(`${designs} planes, ${flights} practice flights: ${exact} identical, largest position difference ${worstPath.toExponential(1)} m`);
-console.log(`largest track score difference ${worstScore.toFixed(1)} points on practice throws`);
+console.log(`${designs} planes: ${designs - lattices} wing lattices identical, ${lattices} different`);
+console.log(`${flights} practice flights: largest position difference ${worst.toExponential(1)} m`);
+if (lattices || worst > 1e-9) process.exitCode = 1;
