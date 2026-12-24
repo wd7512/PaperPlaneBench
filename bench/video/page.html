@@ -1,0 +1,57 @@
+<!doctype html><meta charset=utf8><body style="margin:0;background:#191919"><canvas id=c width=1920 height=1080></canvas><script>
+const g=c.getContext('2d'),INK='#efefef',DIM='#9c9c9c',LINE='#383838',W=1920,H=1080;let D,TL=[],DUR=0,YM=105;
+const font=(s,w=400)=>g.font=`${w} ${s}px Inter, sans-serif`;
+const text=(s,x,y,size=26,col=INK,w=400,al='left')=>{font(size,w);g.fillStyle=col;g.textAlign=al;g.fillText(s,x,y)};
+const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+const rot=([a,b,c,d])=>[[1-2*(c*c+d*d),2*(b*c-a*d),2*(b*d+a*c)],[2*(b*c+a*d),1-2*(b*b+d*d),2*(c*d-a*b)],[2*(b*d-a*c),2*(c*d+a*b),1-2*(b*b+c*c)]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],sub=(a,b)=>a.map((v,i)=>v-b[i]),cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],un=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+function cam(eye,at,f){const F=un(sub(at,eye)),R=un(cr(F,[0,0,-1])),U=cr(R,F);return p=>{const d=sub(p,eye),z=dot(d,F);return [1240+f*dot(d,R)/z,300-f*dot(d,U)/z,z]}}
+const LIGHT=un([-.4,-.5,-1]);
+function mesh(polys,P,col){const f=polys.map(p=>{const q=p.map(P);return{p,q,z:q.reduce((s,v)=>s+v[2],0)/q.length}}).sort((a,b)=>b.z-a.z);
+ for(const {p,q} of f){if(q.some(v=>v[2]<.03))continue;let n=[0,0,0];for(let i=1;i<p.length-1;i++){const k=cr(sub(p[i],p[0]),sub(p[i+1],p[0]));n=n.map((v,j)=>v+k[j])}n=un(n);const s=.5+.5*Math.abs(dot(n,LIGHT));
+ g.beginPath();q.forEach((v,i)=>i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]));g.closePath();g.fillStyle=`rgb(${col.map(v=>v*s|0)})`;g.strokeStyle=`rgb(${col.map(v=>v*s*.72|0)})`;g.lineWidth=1.3;g.lineJoin='round';g.fill();g.stroke()}}
+const WHITE=[250,248,240];
+function seg(P,a,b,col,w=1){const A=P(a),B=P(b);if(A[2]<.1||B[2]<.1)return;g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1]);g.stroke()}
+const at=(path,t)=>{let i=path.findIndex(s=>s[0]>=t);return i<0?path.at(-1):path[i]};
+function scene(f,t){const s=at(f.path,t),p=s.slice(1,4),R=rot(s.slice(4));const e=[p[0]-.52,p[1]-.3,Math.min(p[2]-.24,-.25)];const P=cam(e,p,900);
+ g.save();g.beginPath();g.rect(560,0,1360,600);g.clip();
+ const x0=Math.floor(p[0]);for(let x=x0;x<x0+16;x++)for(const z of[0,-2.8]){const y0=Math.floor(p[1]);seg(P,[x,y0-6,z],[x,y0+7,z],z?'#2c3a4d':LINE,1.5)}
+ for(let y=-8;y<=8;y++)for(const z of[0,-2.8])for(let x=x0;x<x0+16;x++)seg(P,[x,y,z],[x+1,y,z],z?'#2c3a4d':LINE,1.5);
+ mesh(f.mesh.map(q=>q.map(b=>R.map((r,i)=>dot(r,b)+p[i]))),P,WHITE);g.restore()}
+const SX=110,SS=80,FLOOR=752,sx=x=>SX+(x+2)*SS*.91,sz=z=>FLOOR+z*48;
+function side(cur,t,done,champT){
+ text('Side view, height not to scale',SX-20,602,20,DIM);g.strokeStyle='#666';g.lineWidth=2;for(const z of[0,-2.8]){g.beginPath();g.moveTo(SX,sz(z));g.lineTo(1840,sz(z));g.stroke()}
+ text('2.8 m ceiling',1838,sz(-2.8)-8,18,DIM,400,'right');for(let x=0;x<=20;x+=5)text(x+' m',sx(x),FLOOR+24,18,DIM,400,'center');
+ const line=(f,tt,col,w)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();f.path.filter(s=>s[0]<=tt).forEach((s,i)=>g[i?'lineTo':'moveTo'](sx(s[1]),sz(s[3])));g.stroke()};
+ for(const f of done)line(f,99,'#5a5a5a',2);if(champT!=null)line(D.champ,champT,'#d9822b',3.5);
+ if(cur){line(cur,t,'#4a90e2',3.5);const s=at(cur.path,t);g.fillStyle='#4a90e2';g.beginPath();g.arc(sx(s[1]),sz(s[3]),7,0,7);g.fill()}}
+const CX=t=>110+(t-1)/(D.generations-1)*1560,CY=s=>1030-s/YM*205;
+function chart(now,hi){now=Math.min(now,D.generations);text('Practice score of every plane, by generation',90,812,20,DIM);
+ for(const v of[0,20,50,100]){g.strokeStyle=v==20?'#777':LINE;g.lineWidth=1.5;g.setLineDash(v==20?[8,6]:[]);g.beginPath();g.moveTo(110,CY(v));g.lineTo(1670,CY(v));g.stroke();g.setLineDash([]);text(v,90,CY(v)+6,18,DIM,400,'right')}
+ text('Classic dart: 20',1684,CY(20)+6,18,DIM);for(let m=1;m<=D.generations;m+=m==1?4:5)text(m,CX(m),1062,18,DIM,400,'center');
+ let b=-1,last;g.strokeStyle='#4a90e2';g.lineWidth=2.5;g.beginPath();for(const p of D.points){if(p.t>now)break;if(p.s>b){if(b<0)g.moveTo(CX(p.t),CY(p.s));else{g.lineTo(CX(p.t),CY(b));g.lineTo(CX(p.t),CY(p.s))}b=p.s}last=p.t}if(b>=0)g.lineTo(CX(Math.min(now,last+99)),CY(b));g.stroke();
+ for(const p of D.points)if(p.t<=now){g.fillStyle='rgba(74,144,226,.45)';g.beginPath();g.arc(CX(p.t),CY(p.s),4,0,7);g.fill()}
+ if(b>=0)text('Best so far: '+b,Math.min(CX(now),1430)+12,CY(b)-14,20,INK,600);
+ if(hi){g.strokeStyle=INK;g.lineWidth=2.5;g.beginPath();g.arc(CX(hi.generation),CY(hi.score),11,0,7);g.stroke()}}
+const wrap=(s,x,y,w,size,lh,col)=>{font(size);let l='';for(const k of s.split(' ')){if(g.measureText(l+k).width>w){text(l,x,y,size,col);y+=lh;l=''}l+=k+' '}text(l,x,y,size,col)};
+
+const card=(f,now)=>{text('Generation '+Math.max(1,Math.floor(now)),90,110,30,DIM);text(f.head,90,175,54,INK,700)};
+const changes=f=>{let y=232;if(f.changes.length)text('Changed since the last one shown:',90,y,22,DIM),y+=36;for(const s of f.changes){text(s,90,y,23,INK);y+=33}};
+function folding(f,head,sub){const n=f.seq.length;return[n*1.1+1.2,t=>{const i=Math.min(n-1,Math.floor(t/1.1)),k=t>=n*1.1?12:Math.round(ease((t-i*1.1)/.85)*12),a=.9+t*.05;
+ const P=cam([-.42*Math.cos(a-.9),-.42*Math.sin(a-.9)-.06,-.36],[0,0,0],1000);mesh(f.seq[i].st[k],P,WHITE);text(sub,90,110,30,DIM);text(head,90,175,54,INK,700);
+ f.steps.forEach((s,j)=>text((j+1)+'  '+s,90,240+j*36,23,j===i?INK:j<i?DIM:'#555',j===i?600:400))}]}
+function build(){const add=(d,draw)=>{TL.push({a:DUR,d,draw});DUR+=d};const F=D.flights,last=F.at(-1);
+ add(3.5,()=>{text('Evolving a paper plane',130,430,76,INK,700);text(D.sub[0],132,500,32,DIM);text(D.sub[1],132,550,32,DIM)});
+ F.forEach((f,i)=>{const prev=i?F[i-1].generation:0,L=f.path.at(-1)[0],sp=i===F.length-1?1:.8,intro=i?2.4:1,d=intro+L/sp+2;
+  add(d,t=>{const ft=Math.max(0,Math.min(L,(t-intro)*sp)),now=i?prev+(f.generation-prev)*ease(t/(intro-.4)):f.generation;
+   scene(f,ft);card(f,now);changes(f);if(t>intro+L/sp){text(f.score,90,500,84,INK,700);text('practice score',90,540,24,DIM);text(`This throw: ${f.path.at(-1)[1].toFixed(1)} m`,90,572,24,DIM)}
+   side(f,ft,F.slice(0,i));chart(now,t>intro-.4?f:null)})});
+ {const [d,draw]=folding(last,'How to fold it','The winner');add(d,t=>{draw(t);side(last,99,[]);chart(999,last)})}
+ const C=D.champ,CL=C.path.at(-1)[0];add(CL+2.5,t=>{scene(C,Math.min(t,CL));text('For comparison',90,110,30,DIM);text('Best published',90,175,54,INK,700);text('design',90,235,54,INK,700);wrap('Same throw. It lands at '+C.path.at(-1)[1].toFixed(1)+' m, against '+last.path.at(-1)[1].toFixed(1)+' m for the evolved plane.',90,290,440,26,36,DIM);
+  side(last,Math.min(t,last.path.at(-1)[0]),[],Math.min(t,CL));g.fillStyle='#4a90e2';g.fillRect(400,590,22,5);text('Evolved',430,600,20,INK);g.fillStyle='#d9822b';g.fillRect(540,590,22,5);text('Best published',570,600,20,INK);chart(999)});
+ add(5.5,()=>{text('Final score, on more varied launches with small folding errors',130,240,38,INK,600);D.bars.forEach(([n,v],i)=>{const y=330+i*95;text(n,560,y+38,28,INK,400,'right');g.fillStyle=n===D.bars[0][0]?'#4a90e2':'#666';g.beginPath();g.roundRect(590,y,v*10.5,54,[0,4,4,0]);g.fill();text(v,590+v*10.5+18,y+39,30,INK,600)});
+  text('Simulated flights only. The evolved plane touched the ceiling on '+D.hits+' final launches.',130,330+D.bars.length*95+50,28,DIM)})}
+async function init(d){D=d;await document.fonts.load('700 40px Inter');await document.fonts.load('400 40px Inter');build();return DUR}
+function frame(t){g.fillStyle='#191919';g.fillRect(0,0,W,H);const s=TL.find(s=>t<s.a+s.d)||TL.at(-1);s.draw(t-s.a);return c.toDataURL('image/jpeg',.93)}
+</script>

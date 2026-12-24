@@ -1,0 +1,41 @@
+{
+  "name": "Genetic Ceiling Skimmer",
+  "landscape": false,
+  "folds": [
+    {
+      "type": "nose_tuck",
+      "fraction": 0.368,
+      "angle_deg": 180
+    },
+    {
+      "type": "nose_corner",
+      "depth_mm": 97.152,
+      "inset_mm": 24.376,
+      "angle_deg": 180
+    },
+    {
+      "type": "nose_corner",
+      "depth_mm": 113.307,
+      "inset_mm": 7.817,
+      "angle_deg": 180
+    },
+    {
+      "type": "keel",
+      "height_mm": 20.083,
+      "nose_height_mm": 9.379,
+      "dihedral_deg": -4.699
+    },
+    {
+      "type": "winglet",
+      "span_pct": 0.654,
+      "angle_deg": 22.815
+    }
+  ],
+  "shaping": {
+    "camber": -0.735,
+    "reflex": 2.162,
+    "washout_deg": 1.722,
+    "sealed": true
+  },
+  "reasoning": "Found by bench/genetic.mjs on ceiling_cap: population 48, 20 generations, seed 3."
+}
