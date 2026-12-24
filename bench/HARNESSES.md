@@ -54,6 +54,8 @@ This builds the tasks, checks them with their reference solutions, builds openco
 
 ## Genetic search
 
+Ten repeats of each search method are compared in [COMPARISON.md](COMPARISON.md).
+
 ```sh
 node bench/genetic.mjs --tracks ceiling_cap --population 48 --generations 20 --seed 3
 node bench/genetic.mjs --tracks ceiling_cap --population 16 --generations 5 --profile   # where the CPU time goes
