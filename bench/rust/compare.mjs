@@ -10,8 +10,10 @@ import { influence } from "../../sim/vlm.js";
 import { rng } from "../../sim/sheet.js";
 import { fly as flyRust } from "./flight.mjs";
 import { influence as influenceRust } from "./vlm.mjs";
+import { call } from "./wasm.mjs";
 
 const { values: v } = parseArgs({ options: { planes: { type: "string" }, seed: { type: "string" } } });
+if (!call) throw Error("The Rust module is not in use. Build it with npm run build:rust and unset PPB_ENGINE.");
 const count = Number(v.planes ?? 28), random = rng(Number(v.seed ?? 99));
 let designs = 0, lattices = 0, flights = 0, worst = 0;
 while (designs < count) {

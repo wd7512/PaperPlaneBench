@@ -12,6 +12,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run build:rust
       - run: npm test
       - run: npm run build
       - run: npm run bench -- --references --out runs/ci

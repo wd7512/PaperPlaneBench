@@ -4,7 +4,7 @@
 
 import { compileSubmission } from "./schema.js";
 import { paper, tips } from "../sim/paper.js";
-import { fly } from "../sim/panelFlight.js";
+import { fly } from "#flight"; // Rust if built, else sim/panelFlight.js. See bench/rust.
 
 export const SIM_VERSION = "paperplanebench-v4.2";
 

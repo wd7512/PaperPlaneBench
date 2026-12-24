@@ -1,7 +1,9 @@
-// Stands in for sim/vlm.js: the same `influence`, solved in Rust.
+// `influence` as the simulator imports it: solved in Rust when available, else by sim/vlm.js.
+import { influence as influenceJs } from "../../sim/vlm.js";
 import { call } from "./wasm.mjs";
 
 export function influence(patches) {
+  if (!call) return influenceJs(patches);
   const input = [patches.length];
   for (const p of patches) {
     input.push(p.r[0], p.r[1], p.r[2], p.n[0], p.n[1], p.n[2], p.a, p.polys.length);

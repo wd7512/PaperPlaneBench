@@ -3,7 +3,7 @@
 import { airframe, geometry, cross, sub, dot, mul } from "./airframe.js";
 import { replay } from "./sheet.js";
 import { panels } from "./model.js";
-import { influence } from "./vlm.js";
+import { influence } from "#lattice"; // Rust if built, else ./vlm.js. See bench/rust.
 const rad = Math.PI / 180;
 export const stock = {
   microns: 102,
