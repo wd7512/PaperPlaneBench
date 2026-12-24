@@ -1,6 +1,8 @@
 {
  "study": "study-2026-12-22",
- "simHash": "bd589af5508b010d7cf1790808fb585669b2ee1093d2877b0208243680477f79",
+ "simHash": "aadde8a1c1be701fbccb97cad654eff23d654cfc80bd23b0ed0a7befd61a8ac5",
+ "sessionScoresSimHash": "bd589af5508b010d7cf1790808fb585669b2ee1093d2877b0208243680477f79",
+ "note": "Session scores were computed with sessionScoresSimHash; the saved sessions are not in the repository, so they were not recomputed. Under simHash only ceiling_cap flights differ, by at most 0.5 track points (0.07 composite) on the stored model designs.",
  "headline": "text",
  "sessionsPerCondition": 3,
  "models": [

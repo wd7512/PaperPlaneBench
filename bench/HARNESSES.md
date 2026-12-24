@@ -61,7 +61,7 @@ node bench/genetic.mjs --tracks ceiling_cap --strategy random --seed 3          
 
 No LLM is involved. Each genome is a fold sequence plus shaping values. The search breeds on the practice launches, then scores the best design once on the final launches. A run with the same settings gives the same result for any number of workers, and saves the winner's ancestors.
 
-Results on `ceiling_cap`, population 48, 20 generations:
+Results on `ceiling_cap`, population 48, 20 generations, flown before the ceiling contact fix (so are the seven-task results below, except the published best):
 
 | Seed | Genetic: practice | Genetic: final | Random: practice | Random: final |
 |---|---:|---:|---:|---:|
@@ -94,7 +94,7 @@ Final scores, population 100, 20 generations, one seed each (`all` is one design
 | cruiser | 89.3 | 85.4 | 58.1 |
 | wr_distance | 99.7 | 83.6 | 100 |
 | hang_time | 96.4 | 78.5 | 88.7 |
-| ceiling_cap | 63.3 | 47.0 | 78.3 |
+| ceiling_cap | 63.3 | 47.0 | 78.5 |
 | crosswind | 87.0 | 34.0 | 79.3 |
 | tail_payload | 72.6 | 64.0 | 46.1 |
 | humid_thin | 74.4 | 43.8 | 86.0 |
