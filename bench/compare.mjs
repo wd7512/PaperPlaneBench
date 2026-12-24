@@ -1,6 +1,6 @@
 // The full comparison of search methods: every method, task and seed gets the same practice budget.
 // Each run saves one JSON file, and a rerun skips the files already there, so it resumes.
-//   node --import ./bench/rust/register.mjs bench/compare.mjs --out runs/compare
+//   node bench/compare.mjs --out runs/compare
 //   node bench/compare.mjs --report --out runs/compare
 // --budget is in flown designs. genetic-staged spends the same number of practice throws instead,
 // so it flies a different number of designs. Final scores are taken at each checkpoint.

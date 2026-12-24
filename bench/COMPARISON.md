@@ -52,7 +52,7 @@ p = 0.05, and only just (0.046).
 
 ```sh
 (cd bench/rust && cargo build --release --target wasm32-unknown-unknown)
-node --import ./bench/rust/register.mjs bench/compare.mjs --out runs/compare   # about 10 hours on 4 cores
+node bench/compare.mjs --out runs/compare   # about 10 hours on 4 cores
 node bench/compare.mjs --report --out runs/compare
 ```
 
