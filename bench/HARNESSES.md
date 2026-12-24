@@ -59,3 +59,32 @@ Results on `ceiling_cap`, population 48, 20 generations:
 - **Practice scores overstate:** practice has two similar throws, and a design can suit those alone.
 - **The seed 3 winner** is `bench/submissions/genetic-ceiling-cap.json`. It touches the ceiling on all 24 final launches and skims along it, so it depends on how the simulator models that contact.
 - **Video:** `node bench/video/genetic-video.mjs <result.json> <out.mp4>` shows the winner's ancestors in flight. It needs ffmpeg and Playwright.
+
+### Staged practice
+
+`--staged` flies every design once and only promising ones four more times, on launches that vary
+speed and angle inside each track's range (`bench/practice.mjs`). No final launch or folding error
+is practised. `--save run.jsonl` keeps every result, so rerunning the same command after a crash
+resumes it. Staged practice costs more per plane: on `ceiling_cap` with 4 cores it measured 328
+planes a minute against 412 for the two-throw practice.
+
+```sh
+node bench/genetic.mjs --tracks cruiser --population 100 --generations 20 --seed 1 --staged --save runs/cruiser.jsonl
+```
+
+Final scores, population 100, 20 generations, one seed each (`all` is one design scored on all seven):
+
+| Tracks | Genetic | Random | Best in showcase.json |
+|---|---:|---:|---:|
+| cruiser | 89.3 | 85.4 | 58.1 |
+| wr_distance | 99.7 | 83.6 | 100 |
+| hang_time | 96.4 | 78.5 | 88.7 |
+| ceiling_cap | 63.3 | 47.0 | 78.3 |
+| crosswind | 87.0 | 34.0 | 79.3 |
+| tail_payload | 72.6 | 64.0 | 46.1 |
+| humid_thin | 74.4 | 43.8 | 86.0 |
+| all | 51.4 | 35.7 | 54.5 |
+
+One seed is not proof that breeding beats random search, and these runs fly far more designs than
+the model arms. `wr_distance` scores stop at 100: the genetic winner flies 49 m and the showcase
+design 57 m. The `hang_time` winner is flagged as buckled.
