@@ -77,3 +77,9 @@ test("the environment reproduces the saved genetic winner", () => {
   const env = createEnv({ tracks: ["ceiling_cap"], budget: 1 });
   assert.equal(env.final(winner).compositeScore, 97.8);
 });
+
+test("worker threads give the genetic policy the same history", async () => {
+  const one = await scores("genetic", 6, { population: 4 });
+  const two = await scores("genetic", 6, { population: 4, workers: 2 });
+  assert.deepEqual(two.history.map((h) => [h.design, h.flights, h.score]), one.history.map((h) => [h.design, h.flights, h.score]));
+});

@@ -37,6 +37,20 @@ Each track becomes a [Harbor](https://pypi.org/project/harbor/) task limited by 
 - **Network:** the agent has no internet while it works, so it cannot look up designs or this repository. The simulator shares its network and stays reachable. Agent setup runs before the cut-off. Open only the model's address: `harbor run ... --allow-agent-host api.example.com`, or build the tasks with `--allow-host <host or IP>` for runners that do not pass that flag. harbor-research-runner on a bridge network needs `--allow-host` set to its `proxy.container_host`. Anything reachable through an allowed host stays reachable, so do not allow a general proxy.
 - **Comparability:** practice flights take CPU time, so compare runs only on similar machines at the same concurrency.
 
+## Running a model on the timed tasks (harbor-research-runner)
+
+```sh
+node bench/harbor/study.mjs --hrr ../harbor-research-runner                 # all 7 tracks, 3 repeats, 15 minutes each
+node bench/harbor/study.mjs --hrr ../harbor-research-runner --tracks crosswind --repeats 1 --minutes 5
+node bench/harbor/study.mjs --hrr ../harbor-research-runner --resume <run id>
+```
+
+This builds the tasks, checks them with their reference solutions, builds opencode 2.6.7 if needed, and runs [harbor-research-runner](https://github.com/wd7512/harbor-research-runner) (install it with `uv sync`). Everything is written under `runs/hrr/`. `results/<run id>/curve.csv` has one row per practice flight: flights used, seconds, practice score, and the best practice design's final score. `summary.csv` has one row per trial.
+
+- **Key:** set `OPENROUTER_API_KEY`. `openrouter_free_only_key` is used for models ending in `:free`.
+- **Free quota:** an OpenRouter account that has bought under $10 of credit gets [50 free requests a day](https://openrouter.ai/docs/api/reference/limits) across all keys and models. One 15-minute trial has used 30. A run that hits the limit halts and can be resumed the next day.
+- **Behind an HTTPS proxy:** hrr's model proxy ignores `HTTPS_PROXY`, so the script runs `relay.mjs` on loopback to send model requests through it. `hrr build-harness` does not pass proxy settings into `docker build` either, so build the image there by hand first.
+
 ## Genetic search
 
 ```sh

@@ -13,6 +13,13 @@ export function createEnv({ tracks = ["cruiser"], budget = 100, model = "env", o
   if (!Number.isSafeInteger(budget) || budget < 1) throw Error("Invalid budget");
   const flightsPerDesign = tracks.reduce((n, id) => n + launchGrid(TRACKS[id], true).length, 0);
   const started = Date.now();
+  const log = (out) => {
+    if (!env.best || out.score > env.best.score) env.best = out;
+    const record = { design: env.designs, flights: env.flights, seconds: (Date.now() - started) / 1000,
+      score: out.score, best: env.best.score, plane: out.design };
+    env.history.push(record);
+    onRecord?.(record);
+  };
   const env = {
     tracks, budget, history: [], best: null, designs: 0, invalid: 0, flights: 0,
     get done() { return env.designs >= budget; },
@@ -31,14 +38,15 @@ export function createEnv({ tracks = ["cruiser"], budget = 100, model = "env", o
       }
       const out = { ok: res.ok, code: res.code || null, score: res.compositeScore,
         feedback: res.feedback, tracks: res.tracks, design };
-      if (res.ok && (!env.best || out.score > env.best.score)) env.best = out;
-      if (res.ok) {
-        const record = { design: env.designs, flights: env.flights, seconds: (Date.now() - started) / 1000,
-          score: out.score, best: env.best.score, plane: design };
-        env.history.push(record);
-        onRecord?.(record);
-      }
+      if (res.ok) log(out);
       return out;
+    },
+    // Count a valid design that was flown elsewhere, for example by a pool of worker threads.
+    record(design, score) {
+      if (env.done) throw Error("Budget used up");
+      env.designs++;
+      env.flights += flightsPerDesign;
+      log({ ok: true, code: null, score, design });
     },
     // Held-out score of a design: full launch grid and perturbed copies. Does not use the budget.
     final(design = env.best?.design) {
