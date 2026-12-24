@@ -57,5 +57,6 @@ Results on `ceiling_cap`, population 48, 20 generations:
 
 - **Not comparable with the model arms:** a run flies about 900 designs. Report it separately.
 - **Practice scores overstate:** practice has two similar throws, and a design can suit those alone.
+- **After the ceiling contact fix** the seed 3 winner scores 96.0, not 97.8. The table above is from before the fix.
 - **The seed 3 winner** is `bench/submissions/genetic-ceiling-cap.json`. It touches the ceiling on all 24 final launches and skims along it, so it depends on how the simulator models that contact.
 - **Video:** `node bench/video/genetic-video.mjs <result.json> <out.mp4>` shows the winner's ancestors in flight. It needs ffmpeg and Playwright.

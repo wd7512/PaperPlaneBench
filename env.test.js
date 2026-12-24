@@ -75,7 +75,7 @@ test("the genetic policy is the genetic search itself", async () => {
 
 test("the environment reproduces the saved genetic winner", () => {
   const env = createEnv({ tracks: ["ceiling_cap"], budget: 1 });
-  assert.equal(env.final(winner).compositeScore, 97.8);
+  assert.equal(env.final(winner).compositeScore, 96); // 97.8 before the ceiling contact fix
 });
 
 test("worker threads give the genetic policy the same history", async () => {

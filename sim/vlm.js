@@ -166,7 +166,14 @@ export function influence(patches) {
     if (!R || !L) return !R && !L;
     return ["le", "te", "z"].every((k) => Math.abs(L[k] - R[k]) < 1e-6);
   });
-  if (symmetric) left = right.map((S) => ({ ...S, y: -S.y }));
+  // Both halves then use the average of the two: each half's stations depend on how its faces happen
+  // to be triangulated, which would otherwise make a plane and its mirror image lift differently.
+  if (symmetric) {
+    const L = left, mean = (a, b) => (a + b) / 2;
+    const both = right.map((S, i) => ({ y: mean(S.y, -L[i].y), le: mean(S.le, L[i].le), te: mean(S.te, L[i].te), z: mean(S.z, L[i].z) }));
+    right.splice(0, right.length, ...both);
+    left = right.map((S) => ({ ...S, y: -S.y }));
+  }
   const P = [...panels(left), ...panels(right)];
   const n = P.length;
 

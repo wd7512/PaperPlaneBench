@@ -116,3 +116,24 @@ test("paired estimates use complete blocks, retain invalid zeros and exclude inf
   assert.deepEqual(result.differences["vision minus text"], { n:2, mean:5, ci95:[5,5], missingPairs:1 });
   assert.throws(() => summarize([sessions[0], sessions[0]]));
 });
+
+test("a symmetric plane stays straight after hitting the ceiling", () => {
+  const sheet = paper(entry, TRACKS.ceiling_cap.options);
+  const path = fly(sheet.b, { sheet, angle: 8, speed: 13, offset: 1.5, ceilingM: 2.8, dt: 0.001 });
+  assert.ok(path.some(p => p.ceilingHit));
+  assert.ok(Math.abs(path.at(-1).pos[1]) < 1e-6, `drift ${path.at(-1).pos[1]} m`);
+});
+
+test("a mirrored design flies the mirrored path", () => {
+  // Dropping the first fold of this winner leaves a symmetric outline whose two halves are meshed
+  // differently once the fold order is mirrored, which used to shift the lift.
+  const winner = compileSubmission(JSON.parse(fs.readFileSync(new URL("./bench/submissions/genetic-ceiling-cap.json", import.meta.url)))).entry;
+  const actions = winner.actions.slice(1);
+  const mirrored = actions.map(a => a.type === "keel" ? a : { ...a, n: [-a.n[0], a.n[1]] });
+  const end = (list, wind) => {
+    const sheet = paper({ ...winner, actions: list }, TRACKS.cruiser.options);
+    return fly(sheet.b, { sheet, speed: 12, angle: 6, wind, dt: 0.001 }).at(-1).pos;
+  };
+  const a = end(actions, 0.4), b = end(mirrored, -0.4);
+  assert.ok(Math.hypot(a[0] - b[0], a[1] + b[1]) < 1e-9);
+});
