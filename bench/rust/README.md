@@ -1,14 +1,24 @@
-# Rust prototype of the flight loop
+# Rust parts
 
-An experiment, not used by the benchmark. It ports `fly` (`sim/panelFlight.js`) and `flow`/`step` (`sim/paper.js`), realistic model only, to Rust compiled to WebAssembly. JavaScript still builds the plane and solves the wing lattice. The JavaScript version stays the reference.
+Optional faster versions of the two places where almost all the time goes, compiled to WebAssembly:
+
+| Rust | Replaces | Agreement with JavaScript |
+|---|---|---|
+| `src/lattice.rs` | `influence` in `sim/vlm.js`, the wing-lift setup | bit for bit |
+| `src/lib.rs` | `fly` in `sim/panelFlight.js` and `flow`/`step` in `sim/paper.js`, realistic model | positions within about 1e-12 m |
+
+JavaScript stays the default and the reference. One flag switches the Rust parts on for a script and its worker threads, with the same judge, diagnostics and final scoring:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 (cd bench/rust && cargo build --release --target wasm32-unknown-unknown)  # from here, so .cargo/config.toml applies
-node bench/rust/compare.mjs            # both loops on the same planes
-node bench/speed.mjs --rust            # full iterations per minute; drop --rust for JavaScript
+node bench/rust/compare.mjs                                             # both versions on the same planes
+node --import ./bench/rust/register.mjs bench/speed.mjs                  # full iterations per minute
+node --import ./bench/rust/register.mjs bench/genetic.mjs --tracks ceiling_cap
 ```
 
-No crates are used. A change to the flight physics in `sim/` has to be made here too; `rust.test.js` fails if the two drift apart, and is skipped when the module has not been built.
+It needs Node 22.15 or newer. No crates are used.
 
-Not ported: the final grid's perturbed copies and the judge's diagnostics (`evaluate.mjs` returns the practice score only), and the unrealistic legacy model.
+- **Not ported:** fold checking, plane geometry, the sheet setup in `paper()` and scoring. Together they are about an eighth of the time once the two parts above are in Rust.
+- **Flight paths** from the Rust version hold only what the judge reads (time, position, flex, ceiling hits). Draw or replay flights with JavaScript.
+- **Changing the physics:** a change to `sim/vlm.js`, `fly` or `flow`/`step` has to be made here too. `rust.test.js` fails if they drift apart and is skipped when the module has not been built.

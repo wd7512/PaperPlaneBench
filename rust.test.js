@@ -1,24 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { TRACKS } from "./bench/judge.js";
-import { compileSubmission } from "./bench/schema.js";
-import { paper } from "./sim/paper.js";
-import { fly } from "./sim/panelFlight.js";
+import { execFileSync } from "node:child_process";
 
 const built = fs.existsSync(new URL("./bench/rust/target/wasm32-unknown-unknown/release/ppb_flight.wasm", import.meta.url));
+const skip = !built && "bench/rust is not built";
+const node = (...args) => execFileSync(process.execPath, args, { cwd: new URL(".", import.meta.url), encoding: "utf8" });
 
-test("the Rust flight loop flies the same paths as JavaScript", { skip: !built && "bench/rust is not built" }, async () => {
-  const { flyRust } = await import("./bench/rust/flight.mjs");
-  const winner = JSON.parse(fs.readFileSync(new URL("./bench/submissions/genetic-ceiling-cap.json", import.meta.url)));
-  const { entry } = compileSubmission(winner);
-  for (const id of ["cruiser", "ceiling_cap", "tail_payload"]) {
-    const track = TRACKS[id], options = { ...track.options, payload: track.payload };
-    const settings = { ceilingM: track.ceilingM, ...track.flight, ...track.throws[0], dt: 0.001 };
-    const a = paper(entry, options), b = paper(entry, options);
-    const js = fly(a.b, { sheet: a, ...settings }), rust = flyRust(b, settings, true);
-    assert.equal(rust.points, js.length, id);
-    js.forEach((p, i) => p.pos.forEach((x, k) => assert.ok(Math.abs(x - rust.path[3 * i + k]) < 1e-9, `${id} step ${i}`)));
-    assert.equal(rust.hitCeiling, js.some((p) => p.ceilingHit), id);
-  }
+test("the Rust lattice and flight loop match JavaScript", { skip }, () => {
+  node("bench/rust/compare.mjs", "--planes", "7"); // exits with an error if they differ
+});
+
+test("the judge gives the same results with the Rust parts switched on", { skip }, () => {
+  const script = `
+    import fs from "node:fs";
+    import { judgeSubmission, ALL_TRACKS } from "./bench/judge.js";
+    const design = fs.readFileSync("bench/submissions/genetic-ceiling-cap.json", "utf8");
+    console.log(JSON.stringify(judgeSubmission(design, { tracks: ["cruiser", "ceiling_cap"], keepSamplePath: true })));`;
+  const run = (...flags) => JSON.parse(node(...flags, "--input-type=module", "-e", script));
+  // Raw flight numbers differ by round-off, around 1e-13. Everything reported is rounded or equal.
+  const same = (a, b, path) => {
+    if (typeof a === "number") return assert.ok(Math.abs(a - b) < 1e-9, `${path}: ${a} != ${b}`);
+    if (a === null || typeof a !== "object") return assert.equal(a, b, path);
+    assert.deepEqual(Object.keys(b), Object.keys(a), path);
+    for (const k of Object.keys(a)) same(a[k], b[k], `${path}.${k}`);
+  };
+  same(run(), run("--import", "./bench/rust/register.mjs"), "result");
 });

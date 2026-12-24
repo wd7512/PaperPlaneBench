@@ -3,6 +3,8 @@
 //! passes it in as one array of numbers, laid out as bench/rust/flight.mjs packs it.
 //! The arithmetic is kept in the same order as the JavaScript so the two can be compared closely.
 
+mod lattice;
+
 const RAD: f64 = std::f64::consts::PI / 180.0;
 const CONTACT_BAND: f64 = 0.002;
 type V3 = [f64; 3];
@@ -83,7 +85,6 @@ struct Sheet<'a> {
     ym: &'a [f64],
     gt: &'a [f64], // lattice influence, nw columns of nw
     coords: &'a [f64], // per point: r[3], skin, B[n]
-    tips: &'a [f64],   // 2 x n
     q: Vec<f64>,
     v: Vec<f64>,
     slip: Vec<f64>,
@@ -114,10 +115,9 @@ impl<'a> Sheet<'a> {
         let (bm, xm, ym) = (r.take(n * np), r.take(n * np), r.take(n * np));
         let gt = r.take(nw * nw);
         let coords = r.take(nc * (4 + n));
-        let tips = r.take(2 * n);
         Sheet {
             n, np, nw, mass, inertia, inverse, added, ar, span, mac, gain, cd0, shift, m, k, drag, contact,
-            qcrit, twist, patch, bm, xm, ym, gt, coords, tips,
+            qcrit, twist, patch, bm, xm, ym, gt, coords,
             q: rest.to_vec(), v: vec![0.0; n], slip: rest.to_vec(), set: rest.to_vec(), pressure: vec![0.0; np],
             local: vec![[0.0; 13]; np], bq: vec![0.0; np], xq: vec![0.0; np], yq: vec![0.0; np],
             plunge: vec![0.0; np], bound: vec![0.0; nw], circ: vec![0.0; nw],
@@ -403,26 +403,17 @@ struct Point { t: f64, pos: V3, flex: Vec<f64>, clearance: f64, hit: bool }
 
 /// What the judge reads from a path, built up point by point.
 #[derive(Default)]
-struct Summary { count: usize, peak: f64, max_q: f64, max_tip: f64, hit: bool, path: Vec<f64> }
+struct Summary { count: usize, path: Vec<f64> }
 
 impl Summary {
-    fn push(&mut self, sheet: &Sheet, p: &Point) {
-        self.peak = self.peak.max(-p.pos[2]);
-        self.hit |= p.hit;
-        if self.count % 4 == 0 {
-            for q in &p.flex { self.max_q = self.max_q.max(q.abs()); }
-            let n = sheet.n;
-            for side in 0..2 {
-                let tip = -1000.0 * sum(&sheet.tips[side * n..(side + 1) * n], &p.flex);
-                self.max_tip = self.max_tip.max(tip.abs());
-            }
-        }
+    fn push(&mut self, p: &Point) {
         self.count += 1;
-        self.path.extend_from_slice(&p.pos);
+        self.path.extend_from_slice(&[p.t, p.pos[0], p.pos[1], p.pos[2], f64::from(p.hit)]);
+        self.path.extend_from_slice(&p.flex);
     }
 }
 
-/// Returns [status, x, y, t, ceiling hit, peak height, max flex, max tip mm, points, x y z per point].
+/// Returns [status, points, then per point t, x, y, z, ceiling hit, flex[n]].
 /// Status 1 is a non-finite trajectory, 2 no touchdown.
 fn fly(input: &[f64]) -> Vec<f64> {
     let mut r = Reader(input);
@@ -496,12 +487,12 @@ fn fly(input: &[f64]) -> Vec<f64> {
                 clearance: 0.0,
                 hit: false,
             };
-            out.push(&sheet, &end);
-            let mut result = vec![0.0, end.pos[0], end.pos[1], end.t, f64::from(out.hit), out.peak, out.max_q, out.max_tip, out.count as f64];
+            out.push(&end);
+            let mut result = vec![0.0, out.count as f64];
             result.append(&mut out.path);
             return result;
         }
-        out.push(&sheet, &point);
+        out.push(&point);
         prev = Some(point);
         let mid = advance(&s, &k, dt * 0.5);
         let (force, moment) = airflow(&mut sheet, &mid);
@@ -524,12 +515,17 @@ pub extern "C" fn input(len: usize) -> *mut f64 {
     buf.as_mut_ptr()
 }
 
-#[no_mangle]
-pub extern "C" fn run() -> *const f64 {
-    // Safety: single-threaded; the result is read before the next call.
+/// Runs `work` on the input buffer. Safety: single-threaded; the result is read before the next call.
+fn run(work: fn(&[f64]) -> Vec<f64>) -> *const f64 {
     unsafe {
         let out = &mut *std::ptr::addr_of_mut!(OUTPUT);
-        *out = fly(&*std::ptr::addr_of!(INPUT));
+        *out = work(&*std::ptr::addr_of!(INPUT));
         out.as_ptr()
     }
 }
+
+#[no_mangle]
+pub extern "C" fn run_flight() -> *const f64 { run(fly) }
+
+#[no_mangle]
+pub extern "C" fn run_lattice() -> *const f64 { run(lattice::influence) }
