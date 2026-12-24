@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { curve } from "./bench/harbor/curve.mjs";
 import { relay } from "./bench/harbor/relay.mjs";
-import { jobFile, modelEnv, relayCard } from "./bench/harbor/study.mjs";
+import { freeCard, jobFile, modelEnv, relayCard } from "./bench/harbor/study.mjs";
 import sample from "./bench/submissions/sample-swept-needle.json" with { type: "json" };
 
 test("the free-only key is lent to free models only", () => {
@@ -11,6 +11,11 @@ test("the free-only key is lent to free models only", () => {
   assert.equal(modelEnv("openrouter/a/b:free", env).OPENROUTER_API_KEY, "k");
   assert.equal(modelEnv("openrouter/a/b", env).OPENROUTER_API_KEY, undefined);
   assert.equal(modelEnv("openrouter/a/b:free", { ...env, OPENROUTER_API_KEY: "own" }).OPENROUTER_API_KEY, "own");
+});
+
+test("a free model without a shipped card gets one", () => {
+  const card = freeCard("openrouter/a/b:free");
+  assert.deepEqual([card.id, card.upstream_model, card.pricing.output], ["openrouter/a/b:free", "a/b:free", 0]);
 });
 
 test("the job runs every task with the asked repeats", () => {
