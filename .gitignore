@@ -10,3 +10,4 @@ runs/
 bench/validation/.venv/
 .env
 .env.*
+bench/rust/target/

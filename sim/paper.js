@@ -808,6 +808,7 @@ export function paper(design, options = {}, clamped = false, cell = 0.025) {
     mats,
     added,
     zeroLift,
+    loads,
   };
 }
 
