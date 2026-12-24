@@ -31,6 +31,13 @@ export function relayCard(card, port) {
   return { upstream: first, card: { ...card, id: `relayed/${card.id}`, endpoints: [`http://127.0.0.1:${port}${new URL(first).pathname}`] } };
 }
 
+// For a free OpenRouter model that hrr ships no card for.
+export const freeCard = (id) => ({
+  id, upstream_model: id.slice("openrouter/".length), api: "chat",
+  endpoints: ["https://openrouter.ai/api/v1/chat/completions"], key_env: ["OPENROUTER_API_KEY"],
+  tokens_per_minute: null, pricing: { input: 0, output: 0, cached_read: 0 }, variants: {}, withdrawn: false, reason: null,
+});
+
 const cardPath = (root, id) => path.join(root, `${id.replaceAll(":", "__colon__")}.json`);
 const RELAY_PORT = 8767;
 
@@ -68,14 +75,19 @@ async function main() {
 
   // Behind an HTTPS proxy, hrr's requests go through the relay (see relay.mjs).
   let jobModel = model, upstream;
+  const writeCard = (card) => {
+    fs.mkdirSync(path.dirname(cardPath(out, card.id)), { recursive: true });
+    fs.writeFileSync(cardPath(out, card.id), JSON.stringify(card, null, 2) + "\n");
+  };
+  const shippedPath = cardPath(path.resolve(hrrDir, "src/harbor_research_runner/job_config/model_cards"), model);
+  const shipped = fs.existsSync(shippedPath) ? JSON.parse(fs.readFileSync(shippedPath, "utf8")) : null;
+  if (!shipped && !(model.startsWith("openrouter/") && model.endsWith(":free"))) throw Error(`hrr has no model card for ${model}`);
   if (env.HTTPS_PROXY) {
-    const shipped = cardPath(path.resolve(hrrDir, "src/harbor_research_runner/job_config/model_cards"), model);
-    const relayed = relayCard(JSON.parse(fs.readFileSync(shipped, "utf8")), RELAY_PORT);
+    const relayed = relayCard(shipped ?? freeCard(model), RELAY_PORT);
     jobModel = relayed.card.id;
     upstream = relayed.upstream;
-    fs.mkdirSync(path.dirname(cardPath(out, jobModel)), { recursive: true });
-    fs.writeFileSync(cardPath(out, jobModel), JSON.stringify(relayed.card, null, 2) + "\n");
-  }
+    writeCard(relayed.card);
+  } else if (!shipped) writeCard(freeCard(model));
   const withRelay = async (args) => {
     const child = upstream && startRelay(upstream);
     try { return await call(args); } finally { child?.kill(); }
