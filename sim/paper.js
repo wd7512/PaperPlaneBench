@@ -48,6 +48,32 @@ const DUNAVANT6 = [
 });
 const zeros = (n) => Array(n).fill(0);
 const matrix = (n) => Array.from({ length: n }, () => zeros(n));
+// circ[k] = lattice row of wing patch k dotted with the bound strengths. Four rows at a time keeps
+// the processor busy; each row is still added up in order, so results are exactly the same.
+function circulation(G, bound, circ) {
+  const m = bound.length;
+  let k = 0;
+  for (; k + 3 < m; k += 4) {
+    const a = G[k], b = G[k + 1], c = G[k + 2], d = G[k + 3];
+    let s = 0, t = 0, u = 0, v = 0;
+    for (let j = 0; j < m; j++) {
+      const x = bound[j];
+      s += a[j] * x;
+      t += b[j] * x;
+      u += c[j] * x;
+      v += d[j] * x;
+    }
+    circ[k] = s;
+    circ[k + 1] = t;
+    circ[k + 2] = u;
+    circ[k + 3] = v;
+  }
+  for (; k < m; k++) {
+    let s = 0;
+    for (let j = 0; j < m; j++) s += G[k][j] * bound[j];
+    circ[k] = s;
+  }
+}
 const sum = (a, b) => {
   let s = 0;
   for (let i = 0; i < a.length; i++) s += a[i] * b[i];
@@ -230,14 +256,15 @@ export function paper(design, options = {}, clamped = false, cell = 0.025) {
       pressure: 0,
       wake: 1,
       bluntDrag: 0,
-      // Row of the lattice influence matrix; null on keels, winglets and without a lattice.
-      lattice: wingIndex.has(index) ? loads.G[wingIndex.get(index)] : null,
+      // True on wing patches, which have a row in the lattice influence matrix.
+      lattice: wingIndex.has(index),
     };
   });
   // Scratch for the two-pass flow: per-patch local flow, and the lattice's bound strengths.
   const local = patch.map(() => ({}));
   const latticeIndex = patch.map((p, i) => wingIndex.get(i) ?? -1);
   const bound = new Float64Array(loads?.wing.length ?? 0);
+  const circulations = new Float64Array(bound.length);
   // Integrate mass and kinetic energy over all layers using material triangles.
   const split = params.legacy
     ? mats
@@ -674,12 +701,20 @@ export function paper(design, options = {}, clamped = false, cell = 0.025) {
     // so their attached lift needs all the angles first.
     for (let k = 0; k < patch.length; k++) {
       const p = patch[k];
-      const z = p.r[2] + sum(p.B, q);
-      const nx = p.n[0] - sum(p.X, q) * p.n[2],
-        ny = p.n[1] - sum(p.Y, q) * p.n[2],
+      // The flex sums share one loop: the same additions in the same order as separate sums.
+      const B = p.B, X = p.X, Y = p.Y;
+      let bq = 0, xq = 0, yq = 0, plunge = 0;
+      for (let i = 0; i < n; i++) {
+        bq += B[i] * q[i];
+        xq += X[i] * q[i];
+        yq += Y[i] * q[i];
+        plunge += B[i] * v[i];
+      }
+      const z = p.r[2] + bq;
+      const nx = p.n[0] - xq * p.n[2],
+        ny = p.n[1] - yq * p.n[2],
         nz = p.n[2];
       const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-      const plunge = sum(p.B, v);
       const u = V[0] + W[1] * z - W[2] * p.r[1],
         w = V[1] + W[2] * p.r[0] - W[0] * z,
         l = V[2] + W[0] * p.r[1] - W[1] * p.r[0] + plunge;
@@ -695,6 +730,7 @@ export function paper(design, options = {}, clamped = false, cell = 0.025) {
       // Attached circulation follows the flow angle; separated patches shed theirs.
       if (p.lattice) bound[latticeIndex[k]] = (s - sPlunge) * attached;
     }
+    if (bound.length) circulation(loads.G, bound, circulations);
     for (let k = 0; k < patch.length; k++) {
       const p = patch[k];
       const x = p.r[0],
@@ -707,8 +743,7 @@ export function paper(design, options = {}, clamped = false, cell = 0.025) {
       // Wing patches take their attached lift from the lattice: their own angle and every other wing
       // patch's, so a reflexed trailing edge trims the whole wing. The lattice already includes the
       // wing's own interference, so wake shielding applies only to the separated and vortex parts.
-      let circ = 0;
-      if (p.lattice) for (let j = 0; j < bound.length; j++) circ += p.lattice[j] * bound[j];
+      const circ = p.lattice ? circulations[latticeIndex[k]] : 0;
       const target =
         -0.6125 *
         speed *
