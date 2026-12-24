@@ -19,7 +19,7 @@ node bench/run-opencode.mjs --model local/<id> --base-url http://127.0.0.1:11434
 npm run replay -- runs/opencode/*.json
 ```
 
-This needs Linux, [bubblewrap](https://github.com/containers/bubblewrap) and opencode. The prompt matches `bench/agent.js`. opencode runs in a sandbox without this repository, the home directory or host environment variables, and all its built-in tools are denied. The simulator stays outside. Quota errors, provider errors and timeouts are saved as incomplete sessions unless a design was already submitted.
+This needs Linux, [bubblewrap](https://github.com/containers/bubblewrap) and opencode (tested with 1.19.6 and 2.6.7). The prompt matches `bench/agent.js`. opencode runs in a sandbox without this repository, the home directory or host environment variables, and all its built-in tools are denied. The simulator stays outside. Quota errors, provider errors and timeouts are saved as incomplete sessions unless a design was already submitted.
 
 ## Timed Harbor tasks
 

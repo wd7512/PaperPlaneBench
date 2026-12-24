@@ -95,12 +95,14 @@ test("an exhausted quota is recognised in the opencode log", () => {
 // Drives the real opencode binary inside the sandbox with a scripted model. Set OPENCODE_BIN to run it.
 test("sandboxed opencode reaches only the plane tools", { skip: !process.env.OPENCODE_BIN }, async (t) => {
   const offered = [];
+  let system;
   const script = [["paperplane_simulate_plane", sample], ["paperplane_submit_final", sample]];
   const server = http.createServer(async (req, res) => {
     let raw = "";
     for await (const c of req) raw += c;
     const body = JSON.parse(raw);
     const step = body.tools?.length ? script[body.messages.filter((m) => m.role === "tool").length] : null;
+    if (body.tools?.length) system = JSON.stringify(body.messages.filter((m) => m.role === "system"));
     if (body.tools?.length) offered.push(body.tools.map((x) => x.function.name).sort());
     const delta = step ? { role: "assistant", tool_calls: [{ index: 0, id: "c" + offered.length, type: "function", function: { name: step[0], arguments: JSON.stringify({ design: step[1] }) } }] }
       : { role: "assistant", content: "done" };
@@ -115,6 +117,7 @@ test("sandboxed opencode reaches only the plane tools", { skip: !process.env.OPE
   assert.equal(incomplete, undefined);
   assert.equal(row.selection, "submitted");
   assert.deepEqual(row.trace[0].tools.map((c) => c.name), ["simulate_plane", "submit_final"]);
+  assert.match(system, /Hard Physical Rules/);
   assert.deepEqual(offered[0], ["paperplane_inspect_geometry", "paperplane_simulate_plane", "paperplane_submit_final"]);
 });
 
