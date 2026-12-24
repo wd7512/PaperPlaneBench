@@ -49,6 +49,7 @@ This builds the tasks, checks them with their reference solutions, builds openco
 
 - **Key:** set `OPENROUTER_API_KEY`. `openrouter_free_only_key` is used for models ending in `:free`.
 - **Free quota:** an OpenRouter account that has bought under $10 of credit gets [50 free requests a day](https://openrouter.ai/docs/api/reference/limits) across all keys and models. One 15-minute trial has used 30. A run that hits the limit halts and can be resumed the next day.
+- **Other models:** `--model openrouter/<id>:free` works without an hrr model card. On 2026-12-24 `scaledown/toolcall:free` still answered with the daily limit used up, but it only returns tool calls, and its one 5-minute crosswind trial made no valid plane.
 - **Behind an HTTPS proxy:** hrr's model proxy ignores `HTTPS_PROXY`, so the script runs `relay.mjs` on loopback to send model requests through it. `hrr build-harness` does not pass proxy settings into `docker build` either, so build the image there by hand first.
 
 ## Genetic search
