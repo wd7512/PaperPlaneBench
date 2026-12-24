@@ -36,3 +36,26 @@ Each track becomes a [Harbor](https://pypi.org/project/harbor/) task limited by 
 - **MCP:** the task also declares the simulator as an MCP server. Harnesses that ignore it still have the `plane` command.
 - **Network:** the agent has no internet while it works, so it cannot look up designs or this repository. The simulator shares its network and stays reachable. Agent setup runs before the cut-off. Open only the model's address: `harbor run ... --allow-agent-host api.example.com`, or build the tasks with `--allow-host <host or IP>` for runners that do not pass that flag. harbor-research-runner on a bridge network needs `--allow-host` set to its `proxy.container_host`. Anything reachable through an allowed host stays reachable, so do not allow a general proxy.
 - **Comparability:** practice flights take CPU time, so compare runs only on similar machines at the same concurrency.
+
+## Genetic search
+
+```sh
+node bench/genetic.mjs --tracks ceiling_cap --population 48 --generations 20 --seed 3
+node bench/genetic.mjs --tracks ceiling_cap --population 16 --generations 5 --profile   # where the CPU time goes
+node bench/genetic.mjs --tracks ceiling_cap --strategy random --seed 3                  # baseline
+```
+
+No LLM is involved. Each genome is a fold sequence plus shaping values. The search breeds on the practice launches, then scores the best design once on the final launches. A run with the same settings gives the same result for any number of workers, and saves the winner's ancestors.
+
+Results on `ceiling_cap`, population 48, 20 generations:
+
+| Seed | Genetic: practice | Genetic: final | Random: practice | Random: final |
+|---|---:|---:|---:|---:|
+| 1 | 57.7 | 21.2 | 26.4 | 21.3 |
+| 2 | 86.4 | 53.8 | 45.0 | 34.8 |
+| 3 | 98.1 | 97.8 | 43.1 | 16.9 |
+
+- **Not comparable with the model arms:** a run flies about 900 designs. Report it separately.
+- **Practice scores overstate:** practice has two similar throws, and a design can suit those alone.
+- **The seed 3 winner** is `bench/submissions/genetic-ceiling-cap.json`. It touches the ceiling on all 24 final launches and skims along it, so it depends on how the simulator models that contact.
+- **Video:** `node bench/video/genetic-video.mjs <result.json> <out.mp4>` shows the winner's ancestors in flight. It needs ffmpeg and Playwright.
