@@ -47,6 +47,10 @@ node bench/env/run.mjs --policy all --tracks cruiser --budget 300 --repeats 5 --
 
 `createEnv` takes a whole design at once. `createFoldingEnv` offers the same environment one folding step at a time, with a reward after the last step, for RL agents. A new policy is a function of `(env, seed)` in `bench/env/policies.mjs`. `random`, `local` and `rl` search the 17 parameters of `bench/search.mjs`. `genetic` searches fold sequences, so compare it with `random-folds`, which samples the same space.
 
+### Starter pack
+
+Every method is given the same planes before it starts, so none has a head start. By default this is the example plane in [the prompt](bench/prompt.md). `--starters pack.json` gives your own (one design or a list, built from the 17-parameter primitives) and `--starters none` gives nothing. `bench/env/run.mjs`, `bench/compare.mjs`, `bench/genetic.mjs` and the timed Harbor tasks take the option. Starters are flown first and count against the budget. Everything else a method starts from is random. Each method uses the pack in its own way: `local` climbs from the best starter, the genetic searches put the starters in the first generation, `rl` begins its policy centred on the best one, `random` only records them, and a model sees them and their practice scores in its task.
+
 ## Model experiments
 
 These commands make paid API requests. Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` for the chosen provider. Set `MODEL` to a model identifier and `N` to the planned number of replicate blocks. Vision uses the lockfile's Playwright Chromium.
