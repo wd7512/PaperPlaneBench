@@ -1,5 +1,6 @@
 // Generate one timed Harbor task per track. No model calls.
 // Usage: node bench/harbor/build-tasks.mjs [--tracks all] [--minutes 15] [--out dist/harbor] [--allow-host <host or IP>]...
+// The instructions give the starter pack that every method gets. --starters pack.json|none changes it.
 // The agent phase has no internet. --allow-host opens single hosts, such as a model proxy.
 import fs from "node:fs";
 import path from "node:path";
@@ -9,6 +10,7 @@ import { build } from "esbuild";
 import { TRACKS, judgeSubmission } from "../judge.js";
 import { loadSystemPrompt } from "../runner.js";
 import { parseTracks } from "../mcp-server.mjs";
+import { loadStarters, starterPack } from "../env/starters.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const NODE = "node:24.8.0-bookworm"; // matches .nvmrc; includes Python, git and curl for the agent
@@ -68,7 +70,24 @@ transport = "streamable-http"
 url = "http://127.0.0.1:8123/mcp"
 `;
 
-export function instruction({ track, minutes }) {
+// The starter pack and its practice scores on this track, as the search methods get them.
+function starterSection(track, starters) {
+  if (!starters.length) return "";
+  const planes = starterPack(starters).map(({ design }) => {
+    const { ok, code, compositeScore } = judgeSubmission(design, { tracks: [track], quick: true });
+    if (!ok) throw Error(`Starter ${design.name} is not valid for ${track}: ${code}`);
+    return `${design.name}, practice score ${compositeScore}:\n\n\`\`\`json\n${JSON.stringify(design)}\n\`\`\``;
+  });
+  return `## Starter pack
+
+Every designer of this plane, search method or model, starts with the same planes and scores. You may use them or ignore them.
+
+${planes.join("\n\n")}
+
+`;
+}
+
+export function instruction({ track, minutes, starters = loadStarters() }) {
   // The task takes a file, not a chat reply, so the benchmark's name and title are left out.
   const rules = loadSystemPrompt().replace(/^# .*\n+/, "");
   const { brief, label } = TRACKS[track];
@@ -85,10 +104,10 @@ A practice simulator is available as a command, with no limit on use other than 
 
 The final score uses the same simulator with launch conditions that differ from practice, plus copies of your plane with small folding errors. Your score is compared with the best known design. You may write your own scripts, for example to search over designs. There is no internet access.
 
-${rules}`;
+${starterSection(track, starters)}${rules}`;
 }
 
-export async function buildTask({ track, minutes, out, bundles, allowHosts }) {
+export async function buildTask({ track, minutes, out, bundles, allowHosts, starters }) {
   const slug = track.replaceAll("_", "-");
   const dir = path.join(out, slug), { design, score } = bestKnown(track);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -97,7 +116,7 @@ export async function buildTask({ track, minutes, out, bundles, allowHosts }) {
     fs.writeFileSync(path.join(dir, file), text, { mode });
   };
   write("task.toml", taskToml({ slug, track, minutes, allowHosts }));
-  write("instruction.md", instruction({ track, minutes }));
+  write("instruction.md", instruction({ track, minutes, starters }));
   // The agent's image holds only the client. The simulator runs in its own container.
   write("environment/Dockerfile", `FROM ${NODE}\nCOPY plane.mjs /usr/local/bin/plane\nRUN chmod 755 /usr/local/bin/plane\nWORKDIR /app\n`);
   write("environment/plane.mjs", fs.readFileSync(path.join(here, "plane.mjs"), "utf8"));
@@ -122,10 +141,10 @@ export async function buildTask({ track, minutes, out, bundles, allowHosts }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const string = { type: "string" };
-  const { values: v } = parseArgs({ options: { tracks: string, minutes: string, out: string, "allow-host": { type: "string", multiple: true } } });
+  const { values: v } = parseArgs({ options: { tracks: string, minutes: string, out: string, starters: string, "allow-host": { type: "string", multiple: true } } });
   const minutes = Number(v.minutes ?? 15), out = path.resolve(v.out ?? path.join(here, "../../dist/harbor"));
   if (!(minutes > 0)) throw Error("Invalid time limit");
   const bundles = { server: await bundle("../mcp-server.mjs"), judge: await bundle("judge.mjs") };
-  for (const track of parseTracks(v.tracks)) console.log(await buildTask({ track, minutes, out, bundles, allowHosts: v["allow-host"] }));
+  for (const track of parseTracks(v.tracks)) console.log(await buildTask({ track, minutes, out, bundles, allowHosts: v["allow-host"], starters: loadStarters(v.starters) }));
   console.log(`Tasks written to ${out}`);
 }

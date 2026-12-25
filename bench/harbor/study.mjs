@@ -1,6 +1,6 @@
 // Run the timed tasks against a model through harbor-research-runner (hrr), then write score against designs flown.
 // Usage: node bench/harbor/study.mjs --hrr <harbor-research-runner checkout> [--tracks all] [--repeats 3] [--minutes 15]
-//          [--model openrouter/...:free] [--out runs/hrr] [--resume <run id>] [--check-only]
+//          [--model openrouter/...:free] [--out runs/hrr] [--resume <run id>] [--check-only] [--starters pack.json|none]
 // Needs Linux with Docker, and hrr installed in its checkout (uv sync). HRR_DIR can stand in for --hrr.
 import fs from "node:fs";
 import path from "node:path";
@@ -55,7 +55,7 @@ export function modelEnv(model, env = process.env) {
 async function main() {
   const string = { type: "string" };
   const { values: v } = parseArgs({ options: { hrr: string, tracks: string, repeats: string, minutes: string, model: string, out: string,
-    resume: string, "check-only": { type: "boolean" } } });
+    resume: string, starters: string, "check-only": { type: "boolean" } } });
   const hrrDir = v.hrr ?? process.env.HRR_DIR;
   const tracks = parseTracks(v.tracks), repeats = Number(v.repeats ?? 3), minutes = Number(v.minutes ?? 15), model = v.model ?? MODEL;
   if (!hrrDir) throw Error("Give the harbor-research-runner checkout with --hrr or HRR_DIR");
@@ -99,7 +99,8 @@ async function main() {
     const containerHost = execFileSync("docker", ["network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"], { encoding: "utf8" }).trim();
     const tasks = path.join(out, "tasks");
     execFileSync(process.execPath, [path.join(here, "build-tasks.mjs"), "--tracks", tracks.join(","), "--minutes", String(minutes),
-      "--out", tasks, "--allow-host", containerHost], { stdio: "inherit" });
+      "--out", tasks, "--allow-host", containerHost,
+      ...(v.starters ? ["--starters", v.starters === "none" ? v.starters : path.resolve(v.starters)] : [])], { stdio: "inherit" });
     const name = "paperplane";
     const job = path.join(out, "job.yaml"), machineCheck = path.join(out, "machine-check.json");
     fs.writeFileSync(job, JSON.stringify(jobFile({ name, model: jobModel, repeats, tasks, slugs: tracks.map((t) => t.replaceAll("_", "-")),

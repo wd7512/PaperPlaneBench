@@ -1,5 +1,6 @@
 // Non-model baselines with the same proposal budget, development evaluator and selection rule
 // as the model arms. Validity checks are free. Every flight evaluation counts as one proposal.
+import { isDeepStrictEqual } from "node:util";
 import { compileSubmission, extractJson } from "./schema.js";
 import { judgeSubmission, stockFor } from "./judge.js";
 import { loadSystemPrompt } from "./runner.js";
@@ -37,24 +38,40 @@ export function toDesign(p, name) {
   };
 }
 
-// Parameters of the prompt example, the local search's starting point.
-export function exampleParams() {
+// The design in the prompt's "Example JSON" section.
+export function examplePlane() {
   const text = loadSystemPrompt();
-  const design = extractJson(text.slice(text.indexOf("## Example JSON")));
+  return extractJson(text.slice(text.indexOf("## Example JSON")));
+}
+
+// The search parameters of a design, the reverse of toDesign. Throws if the design is outside the
+// search space, so that no method is given a plane that only some of them can express.
+export function designParams(design) {
+  const outside = (why) => Error(`${design.name ?? "Design"} is outside the search space: ${why}`);
   // Unused primitives keep mid-range values so that a mutation can switch them on.
   const p = Object.fromEntries(Object.entries(RANGES).map(([k, [lo, hi]]) => [k, (lo + hi) / 2]));
   Object.assign(p, { useNose: false, useTuck: false, useSweep: false, useWinglet: false });
-  for (const f of design.folds) {
+  for (const f of design.folds ?? []) {
     if (f.type === "nose_corner") Object.assign(p, { useNose: true, noseDepth: f.depth_mm, noseInset: f.inset_mm ?? 0 });
     else if (f.type === "nose_tuck") Object.assign(p, { useTuck: true, tuck: f.fraction });
     else if (f.type === "wing_sweep") Object.assign(p, { useSweep: true, sweepTail: f.tail_x_mm });
     else if (f.type === "keel") Object.assign(p, { keelHeight: f.height_mm, keelNoseFrac: f.nose_height_mm / f.height_mm, dihedral: f.dihedral_deg });
     else if (f.type === "winglet") Object.assign(p, { useWinglet: true, wingletSpan: f.span_pct, wingletAngle: f.angle_deg });
-    else throw Error(`Example fold ${f.type} is outside the search space`);
+    else throw outside(`fold ${f.type}`);
   }
-  const s = design.shaping;
-  return { ...p, camber: s.camber, reflex: s.reflex, washout: s.washout_deg ?? 0, sealed: Boolean(s.sealed) };
+  const s = design.shaping ?? {};
+  Object.assign(p, { camber: s.camber ?? 0, reflex: s.reflex ?? 0, washout: s.washout_deg ?? 0, sealed: Boolean(s.sealed) });
+  for (const [k, [lo, hi]] of Object.entries(RANGES)) if (!(p[k] >= lo && p[k] <= hi)) throw outside(`${k} must be in ${lo}..${hi}`);
+  // Anything the parameters cannot hold (another fold order, finer numbers) changes the folded plane.
+  const folded = (d) => { const c = compileSubmission(d); return c.ok ? [c.entry.actions, c.entry.shaping] : null; };
+  const given = folded(design);
+  if (!given) throw Error(`${design.name ?? "Design"} is not a valid plane`);
+  if (!isDeepStrictEqual(folded(toDesign(p, "starter")), given)) throw outside("its folds cannot be rebuilt from the parameters");
+  return p;
 }
+
+// Parameters of the prompt example.
+export const exampleParams = () => designParams(examplePlane());
 
 export function sampleParams(random) {
   const p = {};

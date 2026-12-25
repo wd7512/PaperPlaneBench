@@ -2,6 +2,7 @@
 // Each run saves one JSON file, and a rerun skips the files already there, so it resumes.
 //   node bench/compare.mjs --out runs/compare
 //   node bench/compare.mjs --report --out runs/compare
+// Every method is given the same starter pack. --starters pack.json|none changes it.
 // --budget is in flown designs. genetic-staged spends the same number of practice throws instead,
 // so it flies a different number of designs. Final scores are taken at each checkpoint.
 import fs from "node:fs";
@@ -15,14 +16,16 @@ import { computeSimHash } from "./runner.js";
 import { createEnv } from "./env/env.mjs";
 import { GENETIC, POLICIES } from "./env/policies.mjs";
 import { evolve } from "./genetic.mjs";
+import { loadStarters, starterPack } from "./env/starters.mjs";
 import { createStagedPool } from "./practice.mjs";
 
 const file = fileURLToPath(import.meta.url);
 export const METHODS = [...Object.keys(POLICIES), "genetic-staged"];
-export const CHECKPOINTS = [0.1, 0.25, 0.5, 1];
+// The first is the starter pack alone, at the usual budget.
+export const CHECKPOINTS = [0.001, 0.1, 0.25, 0.5, 1];
 
 // The staged genetic search, stopped once it has used `limit` practice throws.
-async function staged({ tracks, limit, seed, history }) {
+async function staged({ tracks, limit, seed, history, starters }) {
   const inner = createStagedPool({ tracks });
   const started = Date.now();
   let throws = 0, best = null, designs = 0;
@@ -47,17 +50,17 @@ async function staged({ tracks, limit, seed, history }) {
   };
   // More generations than the budget can fill. Once it is spent nothing else flies.
   const generations = Math.ceil(limit / (GENETIC.population / 2));
-  await evolve({ tracks, population: GENETIC.population, generations, seed, pool });
+  await evolve({ tracks, population: GENETIC.population, generations, seed, pool, starters });
   return { designs, throws };
 }
 
-export async function runOne({ method, tracks, budget, seed }) {
+export async function runOne({ method, tracks, budget, seed, starters = loadStarters() }) {
   const perDesign = tracks.reduce((n, id) => n + launchGrid(TRACKS[id], true).length, 0);
   const limit = budget * perDesign, started = Date.now();
   let history = [], designs;
-  if (method === "genetic-staged") ({ designs } = await staged({ tracks, limit, seed, history }));
+  if (method === "genetic-staged") ({ designs } = await staged({ tracks, limit, seed, history, starters: starterPack(starters).map((s) => s.design) }));
   else {
-    const env = createEnv({ tracks, budget, model: `${method}-env` });
+    const env = createEnv({ tracks, budget, model: `${method}-env`, starters });
     await POLICIES[method](env, seed, { workers: 0 });
     let plane;
     history = env.history.map((h) => {
@@ -76,16 +79,16 @@ export async function runOne({ method, tracks, budget, seed }) {
     return { share, throws: at.throws, seconds: at.seconds, practice: at.best, final: final.compositeScore,
       tracks: Object.fromEntries(Object.entries(final.tracks).map(([k, v]) => [k, v.score])), design: at.plane };
   });
-  return { method, tracks, budget, seed, simHash: computeSimHash(), designs, throws: history.at(-1).throws, searchSeconds, checkpoints };
+  return { method, tracks, budget, seed, starters: starters.map((s) => s.name), simHash: computeSimHash(), designs, throws: history.at(-1).throws, searchSeconds, checkpoints };
 }
 
 export const jobName = ({ method, tracks, budget, seed }) =>
   `${method}-${tracks.length > 1 ? "all" : tracks[0]}-b${budget}-s${seed}.json`;
 
-async function runAll({ methods, groups, seeds, budget, workers, out, minutes }) {
+async function runAll({ methods, groups, seeds, budget, workers, out, minutes, starters }) {
   fs.mkdirSync(out, { recursive: true });
   // One task group at a time and one seed at a time, so a stopped run still compares every method.
-  const jobs = groups.flatMap((tracks) => seeds.flatMap((seed) => methods.map((method) => ({ method, tracks, budget, seed }))))
+  const jobs = groups.flatMap((tracks) => seeds.flatMap((seed) => methods.map((method) => ({ method, tracks, budget, seed, starters }))))
     .filter((job) => !fs.existsSync(path.join(out, jobName(job))));
   console.log(`${jobs.length} runs to do on ${workers} threads`);
   const deadline = minutes ? Date.now() + minutes * 60000 : Infinity;
@@ -147,7 +150,7 @@ function report(out) {
 async function main() {
   const string = { type: "string" };
   const { values: v } = parseArgs({ options: { methods: string, tracks: string, seeds: string, budget: string, workers: string,
-    minutes: string, out: string, report: { type: "boolean" } } });
+    minutes: string, out: string, starters: string, report: { type: "boolean" } } });
   const out = path.resolve(v.out ?? "runs/compare");
   if (v.report) return report(out);
   const methods = v.methods ? v.methods.split(",") : METHODS;
@@ -158,7 +161,7 @@ async function main() {
   if (!methods.every((m) => METHODS.includes(m)) || !groups.every((g) => g.every((t) => Object.hasOwn(TRACKS, t))) ||
       ![seeds.length, budget, workers].every((n) => Number.isSafeInteger(n) && n > 0))
     throw Error("Invalid settings");
-  await runAll({ methods, groups, seeds, budget, workers, out, minutes: Number(v.minutes ?? 0) });
+  await runAll({ methods, groups, seeds, budget, workers, out, minutes: Number(v.minutes ?? 0), starters: loadStarters(v.starters) });
 }
 
 if (!isMainThread && workerData?.compare)

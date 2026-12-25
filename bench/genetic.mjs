@@ -1,6 +1,6 @@
 // Genetic search over fold sequences and shaping, scored by the development evaluator.
 // Usage: node bench/genetic.mjs [--tracks all|core|a,b] [--population 48] [--generations 20] [--seed 1]
-//          [--strategy genetic|random] [--workers 4] [--from-example] [--out runs/genetic] [--profile]
+//          [--strategy genetic|random] [--workers 4] [--starters pack.json|none] [--out runs/genetic] [--profile]
 //          [--staged] [--save runs/genetic/name.jsonl]
 // Uses far more flights than the five-proposal model arms, so report it separately from them.
 // Only the best development design gets the final launch set, once. --profile runs on one thread
@@ -16,7 +16,8 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { rng } from "../sim/sheet.js";
 import { judgeSubmission, stockFor } from "./judge.js";
 import { compileSubmission } from "./schema.js";
-import { exampleParams, toDesign } from "./search.mjs";
+import { designParams, examplePlane, toDesign } from "./search.mjs";
+import { loadStarters } from "./env/starters.mjs";
 import { parseTracks } from "./mcp-server.mjs";
 import { createStagedPool } from "./practice.mjs";
 
@@ -97,8 +98,9 @@ export function crossover(a, b, random) {
   return structuredClone({ flat, keel: mix(a.keel, b.keel), winglet, shaping: mix(a.shaping, b.shaping), sealed: (random() < 0.5 ? a : b).sealed });
 }
 
-export function exampleGenome() {
-  const { folds, shaping } = toDesign(exampleParams(), "example");
+// The genome of a design from the search space of search.mjs.
+export function genomeOf(design) {
+  const { folds, shaping } = toDesign(designParams(design), "starter");
   const genes = (f, ranges) => Object.fromEntries(Object.keys(ranges).map((k) => [k, f[k] ?? 0]));
   const keel = folds.find((f) => f.type === "keel"), winglet = folds.find((f) => f.type === "winglet");
   return {
@@ -108,6 +110,8 @@ export function exampleGenome() {
     shaping: genes(shaping, SHAPING), sealed: shaping.sealed,
   };
 }
+
+export const exampleGenome = () => genomeOf(examplePlane());
 
 // Development score of one design. Solver failures score zero instead of ending the search.
 function score(design, tracks) {
@@ -149,7 +153,7 @@ function ancestry(winner) {
     .map(({ id, generation, score, parents, design }) => ({ id, generation, score, parents: parents.map((p) => p.id), design }));
 }
 
-export async function evolve({ tracks, population = 48, generations = 20, seed = 1, strategy = "genetic", workers = 0, fromExample = false, log = () => {}, pool: external }) {
+export async function evolve({ tracks, population = 48, generations = 20, seed = 1, strategy = "genetic", workers = 0, starters = [], log = () => {}, pool: external }) {
   if (![population, generations].every((n) => Number.isSafeInteger(n) && n > 0) || population < 4 || !Number.isSafeInteger(seed) || !["genetic", "random"].includes(strategy))
     throw Error("Invalid search settings");
   const random = rng(seed), microns = stockFor(tracks), seen = new Set(), history = [];
@@ -164,6 +168,14 @@ export async function evolve({ tracks, population = 48, generations = 20, seed =
       rejected++;
     }
   };
+  if (starters.length > population) throw Error("The starter pack is larger than the population");
+  // Starters join the first generation as they are. The rest of it is random.
+  const given = starters.map((plane) => {
+    const genome = genomeOf(plane), design = express(genome);
+    if (!compileSubmission(design, { microns }).ok) throw Error(`Starter ${plane.name} is not valid for these tracks`);
+    seen.add(JSON.stringify(design));
+    return { id: seen.size, parents: [], genome, design };
+  });
   const pool = external ?? createPool(workers, tracks);
   let people = [];
   try {
@@ -176,11 +188,10 @@ export async function evolve({ tracks, population = 48, generations = 20, seed =
         const base = parents.length === 2 ? crossover(parents[0].genome, parents[1].genome, random) : parents[0].genome;
         return { genome: mutate(base, random), parents };
       };
-      const children = [];
+      const children = gen === 1 ? [...given] : [];
       while (children.length < population - elite.length) {
         const fresh = !elite.length || random() < 0.08;
-        if (gen === 1 && fromExample && !children.length) children.push(propose(() => ({ genome: exampleGenome() })));
-        else children.push(propose(fresh ? () => ({ genome: sampleGenome(random) }) : breed));
+        children.push(propose(fresh ? () => ({ genome: sampleGenome(random) }) : breed));
       }
       const t1 = performance.now();
       const results = await pool.map(children.map((c) => c.design));
@@ -201,7 +212,7 @@ export async function evolve({ tracks, population = 48, generations = 20, seed =
   const t3 = performance.now();
   const final = judgeSubmission(people[0].design, { tracks });
   seconds.final = (performance.now() - t3) / 1000;
-  return { config: { tracks, population, generations, seed, strategy, fromExample }, evaluations, rejected, errors, devScore: people[0].score,
+  return { config: { tracks, population, generations, seed, strategy, starters: starters.map((s) => s.name) }, evaluations, rejected, errors, devScore: people[0].score,
     finalScore: final.compositeScore, trackScores: Object.fromEntries(Object.entries(final.tracks).map(([k, v]) => [k, v.score])),
     design: people[0].design, ancestry: ancestry(people[0]), timing: { workers, seconds, evaluationMs: flightMs / evaluations }, history };
 }
@@ -226,9 +237,9 @@ export function summarizeProfile({ nodes, samples, timeDeltas }) {
 async function main() {
   const string = { type: "string" }, flag = { type: "boolean" };
   const { values: v } = parseArgs({ options: { tracks: string, population: string, generations: string, seed: string, strategy: string,
-    workers: string, out: string, "from-example": flag, profile: flag, staged: flag, save: string } });
+    workers: string, out: string, starters: string, profile: flag, staged: flag, save: string } });
   const options = { tracks: parseTracks(v.tracks), population: Number(v.population ?? 48), generations: Number(v.generations ?? 20), seed: Number(v.seed ?? 1),
-    strategy: v.strategy, workers: v.profile ? 0 : Number(v.workers ?? os.availableParallelism()), fromExample: v["from-example"],
+    strategy: v.strategy, workers: v.profile ? 0 : Number(v.workers ?? os.availableParallelism()), starters: loadStarters(v.starters),
     log: (h) => console.log(`gen ${h.generation}  evals ${h.evaluations}  best ${h.best}  mean ${h.mean}  ${h.folds.join(" > ")}`) };
   // --staged varies the practice launches and drops poor designs early; --save makes it resumable.
   if (v.save && !v.staged) throw Error("--save needs --staged");

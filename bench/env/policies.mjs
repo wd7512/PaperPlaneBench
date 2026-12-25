@@ -1,6 +1,7 @@
 // Search policies over the shared environment. Each is a function (env, seed), possibly async, that
-// spends the whole budget. Only the way it picks the next design differs.
-import { MAX_TRIES, RANGES, TOGGLE_ODDS, exampleParams, mutateParams, sampleParams, toDesign } from "../search.mjs";
+// spends the whole budget. Only the way it picks the next design differs. All of them are first
+// given the same starter pack (starters.mjs), and it is flown first.
+import { MAX_TRIES, RANGES, TOGGLE_ODDS, mutateParams, sampleParams, toDesign } from "../search.mjs";
 import { rng } from "../../sim/sheet.js";
 import { createPool, evolve } from "../genetic.mjs";
 import { createFoldingEnv, OBS_SIZE, STAGES } from "./folding.mjs";
@@ -15,15 +16,22 @@ function propose(env, make) {
   return params;
 }
 
+const bestOf = (starters) => starters.reduce((a, b) => (!a || b.score > a.score ? b : a), null);
+
 export function random(env, seed) {
   const r = rng(seed);
+  env.start();
   while (!env.done) env.evaluate(propose(env, () => sampleParams(r)));
 }
 
-// Hill climb from the prompt's example design.
+// Hill climb from the best starter, or from a random design if the pack is empty.
 export function local(env, seed) {
   const r = rng(seed);
-  let best = exampleParams(), score = env.evaluate(best).score;
+  let { params: best, score } = bestOf(env.start()) ?? {};
+  if (!best) {
+    best = propose(env, () => sampleParams(r));
+    score = env.evaluate(best).score;
+  }
   while (!env.done) {
     const params = propose(env, () => mutateParams(best, r));
     const res = env.evaluate(params);
@@ -51,16 +59,19 @@ async function breed(strategy, env, seed, { population = GENETIC.population, wor
     },
     close: async () => threads?.close(),
   };
-  await evolve({ tracks: env.tracks, population, generations, seed, strategy, pool });
+  await evolve({ tracks: env.tracks, population, generations, seed, strategy, pool, starters: env.starters.map((s) => s.design) });
 }
 
 export const genetic = (env, seed, options) => breed("genetic", env, seed, options);
 export const randomFolds = (env, seed, options) => breed("random", env, seed, options);
 
+// Probability of keeping each on/off choice of the starter.
+const STARTER_ODDS = 0.9;
 export const REINFORCE = { batch: 16, rate: 0.05, sigma: 0.25, minSigma: 0.08 };
 
 // REINFORCE on the folding environment. Each stage has a linear policy of the observation:
-// Gaussian over the fold dimensions and Bernoulli over the on/off choices.
+// Gaussian over the fold dimensions and Bernoulli over the on/off choices. It is given the starter
+// pack as its initial policy: it begins centred on the best starter, and still explores around it.
 export function rl(env, seed, { batch = REINFORCE.batch, rate = REINFORCE.rate, sigma = REINFORCE.sigma, minSigma = REINFORCE.minSigma } = {}) {
   const r = rng(seed);
   const gaussian = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
@@ -71,8 +82,14 @@ export function rl(env, seed, { batch = REINFORCE.batch, rate = REINFORCE.rate, 
     toggles: s.toggles.map((k) => linear(Math.log(TOGGLE_ODDS[k] / (1 - TOGGLE_ODDS[k])))),
     values: s.values.map(() => linear(0.5)),
   }));
+  const flown = env.start(), start = bestOf(flown)?.params;
+  if (start) STAGES.forEach((s, i) => {
+    s.toggles.forEach((k, j) => { heads[i].toggles[j].b = Math.log(start[k] ? STARTER_ODDS / (1 - STARTER_ODDS) : (1 - STARTER_ODDS) / STARTER_ODDS); });
+    s.values.forEach((k, j) => { heads[i].values[j].b = (start[k] - RANGES[k][0]) / (RANGES[k][1] - RANGES[k][0]); });
+  });
   const folding = createFoldingEnv(env);
-  let episodes = [], seen = 0, mean = 0;
+  // The starters' scores begin the reward baseline.
+  let episodes = [], seen = flown.length, mean = flown.reduce((sum, s) => sum + s.score / 100, 0) / (flown.length || 1);
   while (!env.done) {
     let obs = folding.reset(), step;
     const grads = [];

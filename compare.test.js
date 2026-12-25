@@ -7,7 +7,7 @@ test("a comparison run is scored on the final launches at each checkpoint", asyn
   const result = await runOne(job);
   assert.equal(jobName(job), "random-cruiser-b4-s1.json");
   assert.equal(result.designs, 4);
-  assert.deepEqual(result.checkpoints.map((c) => c.share), [0.1, 0.25, 0.5, 1]);
+  assert.deepEqual(result.checkpoints.map((c) => c.share), [0.001, 0.1, 0.25, 0.5, 1]);
   assert.equal(summarize([result, result]).at(-1).runs, 2);
 });
 
